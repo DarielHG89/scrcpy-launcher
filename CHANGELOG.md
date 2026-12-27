@@ -5,7 +5,7 @@
 ## [未发布]
 
 ### 新增
-- 应用列表右键菜单增加可持久化的 `--flex-display` 开关，作用于之后启动的单应用虚拟屏；精简模式下省略 scrcpy 不兼容的 `--window-width/height` 参数。
+- 主界面增加全局投屏设置，可配置 `--flex-display`、音频开关、`--max-fps`、`--video-bit-rate`、`--no-window-aspect-ratio-lock`、`--turn-screen-off`、`--stay-awake` 与新窗口置顶；仅影响之后启动的窗口，精简模式会避开与 flex display 冲突的固定窗口尺寸。
 
 ## [0.5.4] - 2026-12-24
 

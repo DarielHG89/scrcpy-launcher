@@ -647,11 +647,16 @@ $script:pinned = @($appCfg.Pinned)
 $script:alwaysOnTop = [bool]$appCfg.AlwaysOnTop
 $script:compactMode = [bool]$appCfg.CompactMode
 $script:flexDisplay = [bool]$appCfg.FlexDisplay
+$script:audioEnabled = [bool]$appCfg.AudioEnabled
 $script:refreshHours = [double]$appCfg.RefreshHours
 $script:maxFps = [int]$appCfg.MaxFps
+$script:videoBitRate = [string]$appCfg.VideoBitRate
 $script:videoCodec = [string]$appCfg.VideoCodec
 $script:wifiVideoBuffer = [int]$appCfg.WifiVideoBuffer
 $script:screenOffTimeout = [int]$appCfg.ScreenOffTimeout
+$script:noWindowAspectRatioLock = [bool]$appCfg.NoWindowAspectRatioLock
+$script:turnScreenOff = [bool]$appCfg.TurnScreenOff
+$script:stayAwake = [bool]$appCfg.StayAwake
 $script:uiLangSetting = [string]$appCfg.Language
 $script:uiLang = Resolve-UiLanguage -ConfiguredLanguage $script:uiLangSetting
 function T {
@@ -745,11 +750,16 @@ function Sync-WindowOptionsFromConfig {
             $script:alwaysOnTop = [bool]$cfg.AlwaysOnTop
             $script:compactMode = [bool]$cfg.CompactMode
             $script:flexDisplay = [bool]$cfg.FlexDisplay
+            $script:audioEnabled = [bool]$cfg.AudioEnabled
             $script:tcpip = [string]$cfg.Tcpip
             $script:maxFps = [int]$cfg.MaxFps
+            $script:videoBitRate = [string]$cfg.VideoBitRate
             $script:videoCodec = [string]$cfg.VideoCodec
             $script:wifiVideoBuffer = [int]$cfg.WifiVideoBuffer
             $script:screenOffTimeout = [int]$cfg.ScreenOffTimeout
+            $script:noWindowAspectRatioLock = [bool]$cfg.NoWindowAspectRatioLock
+            $script:turnScreenOff = [bool]$cfg.TurnScreenOff
+            $script:stayAwake = [bool]$cfg.StayAwake
             $newSetting = [string]$cfg.Language
             $newLang = Resolve-UiLanguage -ConfiguredLanguage $newSetting
             $langChanged = ($newSetting -ne $script:uiLangSetting -or $newLang -ne $script:uiLang)
@@ -1134,7 +1144,8 @@ function Start-SingleApp([string]$serial, [string]$pkg, [string]$title) {
             $sameTarget = @($existing | Where-Object { $_.Kind -eq 'single' -and $_.Package -eq $pkg })
             $noAudio = Test-ShouldMuteNewSession -ExistingSessions $existing -TargetKind 'single' -TargetPackage $pkg
             try {
-                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -ScreenOffTimeout $script:screenOffTimeout)
+                $noAudio = (-not $script:audioEnabled) -or $noAudio
+                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
             } catch {
                 Write-AppLog -Level ERROR -Component 'launch' -Message ("构建单应用参数失败: " + $_.Exception.Message + " pkg=" + $pkg + " serial=" + $serial)
                 return $false
@@ -1213,11 +1224,12 @@ function Start-FullScreen([string]$mode) {
         $launched = Invoke-WithNamedMutex -Name 'scrcpy-launcher-launch' -TimeoutMs 15000 -Body {
             $existing = @(Get-ActiveSessions)
             $noAudio = Test-ShouldMuteNewSession -ExistingSessions $existing -TargetKind $kind
+            $noAudio = (-not $script:audioEnabled) -or $noAudio
             try {
                 if ($buildMode -eq 'usb') {
-                    $argList = @(Build-FullScreenArgs -Mode 'usb' -Serial $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -WindowTitle $windowTitle)
+                    $argList = @(Build-FullScreenArgs -Mode 'usb' -Serial $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -WindowTitle $windowTitle)
                 } else {
-                    $argList = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -WindowTitle $windowTitle)
+                    $argList = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -WindowTitle $windowTitle)
                 }
             } catch {
                 Write-AppLog -Level ERROR -Component 'launch' -Message ("构建整屏参数失败(" + $buildMode + "): " + $_.Exception.Message + " serial=" + $launchSerial)
@@ -2132,7 +2144,8 @@ if ($AutoPick) {
         $dryExisting = @(Get-ActiveSessions -NoCleanup)
         $dryNoAudio = Test-ShouldMuteNewSession -ExistingSessions $dryExisting -TargetKind 'single' -TargetPackage $AutoPick
         try {
-            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -ScreenOffTimeout $script:screenOffTimeout)
+            $dryNoAudio = (-not $script:audioEnabled) -or $dryNoAudio
+            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
         } catch {
             Write-AppLog -Level ERROR -Component 'dryrun' -Message ("AutoPick dry-run 参数无效: " + $_.Exception.Message + " pkg=" + $AutoPick)
             Write-Output ('INVALID_ARGS ' + $_.Exception.Message)
@@ -3182,6 +3195,147 @@ $form.Opacity = 0
 if ($script:startHidden) { $form.ShowInTaskbar = $false }
 try { $form.Icon = New-Object System.Drawing.Icon((Join-Path $iconDir 'launcher.ico')) } catch {}
 
+function Show-SettingsDialog {
+    Sync-WindowOptionsFromConfig
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = T 'settings.title'
+    $dlg.ClientSize = New-Object System.Drawing.Size(540, 486)
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.FormBorderStyle = 'FixedDialog'
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    $dlg.ShowInTaskbar = $false
+    $dlg.BackColor = $clrSurface
+    $dlg.Font = $fontUi
+    try { $dlg.Icon = $form.Icon } catch {}
+
+    $description = New-Object System.Windows.Forms.Label
+    $description.Text = T 'settings.description'
+    $description.Location = New-Object System.Drawing.Point(24, 16)
+    $description.Size = New-Object System.Drawing.Size(492, 36)
+    $description.ForeColor = $clrMuted
+    $description.BackColor = $clrSurface
+    $dlg.Controls.Add($description)
+
+    $checks = @()
+    foreach ($entry in @(
+        @{ Key = 'settings.always_top'; Value = [bool]$script:alwaysOnTop },
+        @{ Key = 'settings.flex_display'; Value = [bool]$script:flexDisplay },
+        @{ Key = 'settings.audio'; Value = [bool]$script:audioEnabled },
+        @{ Key = 'settings.aspect_lock'; Value = [bool]$script:noWindowAspectRatioLock },
+        @{ Key = 'settings.turn_screen_off'; Value = [bool]$script:turnScreenOff },
+        @{ Key = 'settings.stay_awake'; Value = [bool]$script:stayAwake }
+    )) {
+        $check = New-Object System.Windows.Forms.CheckBox
+        $check.Text = T $entry.Key
+        $check.Checked = [bool]$entry.Value
+        $check.Location = New-Object System.Drawing.Point(24, (58 + ($checks.Count * 30)))
+        $check.Size = New-Object System.Drawing.Size(492, 26)
+        $check.AutoSize = $false
+        $check.ForeColor = $clrText
+        $check.BackColor = $clrSurface
+        $dlg.Controls.Add($check)
+        $checks += $check
+    }
+
+    $fpsLabel = New-Object System.Windows.Forms.Label
+    $fpsLabel.Text = T 'settings.max_fps'
+    $fpsLabel.Location = New-Object System.Drawing.Point(24, 248)
+    $fpsLabel.Size = New-Object System.Drawing.Size(320, 28)
+    $fpsLabel.TextAlign = 'MiddleLeft'
+    $dlg.Controls.Add($fpsLabel)
+    $fpsInput = New-Object System.Windows.Forms.NumericUpDown
+    $fpsInput.Minimum = 15
+    $fpsInput.Maximum = 120
+    $fpsInput.Value = [Math]::Max(15, [Math]::Min(120, [int]$script:maxFps))
+    $fpsInput.Location = New-Object System.Drawing.Point(420, 248)
+    $fpsInput.Size = New-Object System.Drawing.Size(96, 26)
+    $dlg.Controls.Add($fpsInput)
+
+    $bitRateLabel = New-Object System.Windows.Forms.Label
+    $bitRateLabel.Text = T 'settings.bit_rate'
+    $bitRateLabel.Location = New-Object System.Drawing.Point(24, 286)
+    $bitRateLabel.Size = New-Object System.Drawing.Size(370, 30)
+    $bitRateLabel.TextAlign = 'MiddleLeft'
+    $dlg.Controls.Add($bitRateLabel)
+    $bitRateInput = New-Object System.Windows.Forms.TextBox
+    $bitRateInput.Text = [string]$script:videoBitRate
+    $bitRateInput.Location = New-Object System.Drawing.Point(420, 288)
+    $bitRateInput.Size = New-Object System.Drawing.Size(96, 24)
+    $dlg.Controls.Add($bitRateInput)
+
+    $saveButton = New-Object System.Windows.Forms.Button
+    $saveButton.Text = T 'settings.save'
+    $saveButton.Size = New-Object System.Drawing.Size(100, 34)
+    $saveButton.Location = New-Object System.Drawing.Point(312, 430)
+    $saveButton.DialogResult = [System.Windows.Forms.DialogResult]::None
+    $cancelButton = New-Object System.Windows.Forms.Button
+    $cancelButton.Text = T 'settings.cancel'
+    $cancelButton.Size = New-Object System.Drawing.Size(100, 34)
+    $cancelButton.Location = New-Object System.Drawing.Point(420, 430)
+    $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $dlg.AcceptButton = $saveButton
+    $dlg.CancelButton = $cancelButton
+    $saveButton.Tag = [pscustomobject]@{
+        Dialog = $dlg
+        AlwaysOnTop = $checks[0]
+        FlexDisplay = $checks[1]
+        AudioEnabled = $checks[2]
+        NoWindowAspectRatioLock = $checks[3]
+        TurnScreenOff = $checks[4]
+        StayAwake = $checks[5]
+        MaxFps = $fpsInput
+        VideoBitRate = $bitRateInput
+    }
+    $saveButton.Add_Click({
+        param($sender, $e)
+        $state = $sender.Tag
+        $rate = ([string]$state.VideoBitRate.Text).Trim()
+        if ($rate -and -not (Test-ValidVideoBitRate -Value $rate)) {
+            [void][System.Windows.Forms.MessageBox]::Show((T 'settings.invalid_bit_rate'), 'scrcpy-launcher', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+            $state.VideoBitRate.Focus()
+            return
+        }
+        try {
+            Set-GlobalStreamOptionsInConfig -ConfigFile $configFile `
+                -AlwaysOnTop ([bool]$state.AlwaysOnTop.Checked) `
+                -FlexDisplay ([bool]$state.FlexDisplay.Checked) `
+                -AudioEnabled ([bool]$state.AudioEnabled.Checked) `
+                -MaxFps ([int]$state.MaxFps.Value) `
+                -VideoBitRate $rate `
+                -NoWindowAspectRatioLock ([bool]$state.NoWindowAspectRatioLock.Checked) `
+                -TurnScreenOff ([bool]$state.TurnScreenOff.Checked) `
+                -StayAwake ([bool]$state.StayAwake.Checked)
+            $script:alwaysOnTop = [bool]$state.AlwaysOnTop.Checked
+            $script:flexDisplay = [bool]$state.FlexDisplay.Checked
+            $script:audioEnabled = [bool]$state.AudioEnabled.Checked
+            $script:maxFps = [int]$state.MaxFps.Value
+            $script:videoBitRate = $rate
+            $script:noWindowAspectRatioLock = [bool]$state.NoWindowAspectRatioLock.Checked
+            $script:turnScreenOff = [bool]$state.TurnScreenOff.Checked
+            $script:stayAwake = [bool]$state.StayAwake.Checked
+            Write-AppLog -Component 'config' -Message ("Ajustes de scrcpy guardados: top={0} flex={1} audio={2} fps={3} bitrate={4} freeAspect={5} screenOff={6} stayAwake={7}" -f $script:alwaysOnTop, $script:flexDisplay, $script:audioEnabled, $script:maxFps, $script:videoBitRate, $script:noWindowAspectRatioLock, $script:turnScreenOff, $script:stayAwake)
+            $state.Dialog.DialogResult = [System.Windows.Forms.DialogResult]::OK
+            $state.Dialog.Close()
+        } catch {
+            $saveErr = $_.Exception.Message
+            Write-AppLog -Level ERROR -Component 'config' -Message ("保存投屏设置失败: " + $saveErr)
+            [void][System.Windows.Forms.MessageBox]::Show((T 'settings.save_failed' @($saveErr)), 'scrcpy-launcher', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+        }
+    })
+    $dlg.Controls.Add($saveButton)
+    $dlg.Controls.Add($cancelButton)
+    try {
+        if ($dlg.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
+            Show-InlineNotice -Kind 'info' -Text (T 'settings.saved')
+            return $true
+        }
+    } finally {
+        $dlg.Dispose()
+    }
+    return $false
+}
+
 function Set-WindowChromeLight {
     try {
         Apply-LightWindowChrome $form.Handle
@@ -3380,6 +3534,19 @@ $sideTitleDevices.ForeColor = $clrSubtle
 $sideTitleDevices.BackColor = $clrCard
 $sideTitleDevices.AutoSize = $false
 $sideCard.Controls.Add($sideTitleDevices)
+
+$btnSettings = New-Object System.Windows.Forms.Button
+$btnSettings.Text = [string][char]0x2699
+$btnSettings.Font = New-Object System.Drawing.Font('Segoe UI Symbol', 12)
+$btnSettings.ForeColor = $clrMuted
+$btnSettings.BackColor = $clrCard
+$btnSettings.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$btnSettings.FlatAppearance.BorderSize = 0
+$btnSettings.Size = New-Object System.Drawing.Size(28, 28)
+$btnSettings.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnSettings.TabStop = $false
+$btnSettings.Add_Click({ [void](Show-SettingsDialog) })
+$sideCard.Controls.Add($btnSettings)
 
 $btnRefresh = New-Object System.Windows.Forms.Panel
 $btnRefresh.Size = New-Object System.Drawing.Size(28, 28)
@@ -3700,6 +3867,7 @@ $form.Controls.Add($offlineBanner)
 $tip = New-Object System.Windows.Forms.ToolTip
 $tip.SetToolTip($btnReconnect, (T 'tip.reconn_default'))
 $tip.SetToolTip($btnRefresh, (T 'tip.refresh_idle'))
+$tip.SetToolTip($btnSettings, (T 'settings.open'))
 $tip.SetToolTip($btnClearSearch, (T 'search.clear_tip'))
 $tip.SetToolTip($devWifiRow, (T 'tip.wifi_default'))
 
@@ -3817,7 +3985,8 @@ function Update-Layout {
     $sideCard.Location = New-Object System.Drawing.Point($margin, $margin)
     $sideCard.Size = New-Object System.Drawing.Size($sideW, $sideH)
     $sideTitleDevices.Location = New-Object System.Drawing.Point(14, 14)
-    $sideTitleDevices.Size = New-Object System.Drawing.Size(($sideW - 28), 18)
+    $sideTitleDevices.Size = New-Object System.Drawing.Size(($sideW - 60), 24)
+    $btnSettings.Location = New-Object System.Drawing.Point(($sideW - 42), 8)
     $devWifiRow.Location = New-Object System.Drawing.Point(14, 38)
     $devWifiRow.Size = New-Object System.Drawing.Size(($sideW - 28), 40)
     $devUsbRow.Location = New-Object System.Drawing.Point(14, 80)
@@ -5036,28 +5205,6 @@ $listBox.Add_MouseDown({
             Write-AppLog -Level WARN -Component 'ui' -Message ("复制包名失败: " + $_.Exception.Message)
         }
     })
-    $menu.ShowItemToolTips = $true
-    $miFlexDisplay = New-Object System.Windows.Forms.ToolStripMenuItem((T 'menu.flex_display'))
-    $miFlexDisplay.CheckOnClick = $true
-    $miFlexDisplay.Checked = [bool]$script:flexDisplay
-    $miFlexDisplay.ToolTipText = T 'tip.flex_display'
-    $miFlexDisplay.Add_Click({
-        param($s, $clickArgs)
-        $previous = [bool]$script:flexDisplay
-        $requested = [bool]$s.Checked
-        try {
-            Set-FlexDisplayInConfig -ConfigFile $configFile -FlexDisplay $requested
-            $script:flexDisplay = $requested
-            Write-AppLog -Component 'config' -Message ("可变虚拟屏设置已写回: flexDisplay=" + $requested)
-        } catch {
-            $s.Checked = $previous
-            $saveErr = $_.Exception.Message
-            Write-AppLog -Level ERROR -Component 'config' -Message ("保存可变虚拟屏设置失败: " + $saveErr)
-            Show-InlineNotice -Kind 'error' -Text (T 'err.save_flex_display' @($saveErr))
-        }
-    })
-    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-    [void]$menu.Items.Add($miFlexDisplay)
     $script:rowMenu = $menu
     $menu.Show([System.Windows.Forms.Cursor]::Position)
 })
@@ -5278,6 +5425,7 @@ function Apply-UiLanguage {
     }
     if ($tip) {
         $tip.SetToolTip($btnClearSearch, (T 'search.clear_tip'))
+        $tip.SetToolTip($btnSettings, (T 'settings.open'))
         $refreshTip = if ($script:refreshing) { T 'tip.refresh_busy' } else { T 'tip.refresh_idle' }
         $tip.SetToolTip($btnRefresh, $refreshTip)
     }
@@ -5290,6 +5438,7 @@ function Apply-UiLanguage {
         $listBox.RecentHeaderText = T 'sec.recent'
     }
     if ($miChooserShow) { $miChooserShow.Text = T 'tray.show' }
+    if ($miSettings) { $miSettings.Text = T 'settings.open' }
     if ($miOpenConfig) { $miOpenConfig.Text = T 'tray.open_config' }
     if ($miOpenShots) { $miOpenShots.Text = T 'tray.open_shots' }
     if ($miOpenLog) { $miOpenLog.Text = T 'tray.open_log' }
@@ -5348,6 +5497,7 @@ $script:chooserTray.Text = T 'tray.idle'
 $script:chooserMenu = New-Object System.Windows.Forms.ContextMenuStrip
 $miChooserShow = $script:chooserMenu.Items.Add((T 'tray.show'))
 [void]$script:chooserMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$miSettings = $script:chooserMenu.Items.Add((T 'settings.open'))
 $miOpenConfig = $script:chooserMenu.Items.Add((T 'tray.open_config'))
 $miOpenShots = $script:chooserMenu.Items.Add((T 'tray.open_shots'))
 $miOpenLog = $script:chooserMenu.Items.Add((T 'tray.open_log'))
@@ -5371,6 +5521,10 @@ $miLangEn.Add_Click({ param($sender, $e) Set-UiLanguage ([string]$sender.Tag) })
 [void]$script:chooserMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $miChooserExit = $script:chooserMenu.Items.Add((T 'tray.exit'))
 $miChooserShow.Add_Click({ Show-ChooserWindow })
+$miSettings.Add_Click({
+    Show-ChooserWindow
+    [void](Show-SettingsDialog)
+})
 $miOpenConfig.Add_Click({
     if (Test-Path -LiteralPath $configFile) {
         try { Start-Process -FilePath $configFile -ErrorAction Stop } catch {

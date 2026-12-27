@@ -75,7 +75,7 @@ Built purely with native Windows PowerShell 5.1 + WinForms. Portable ZIP comes w
 
 - **Launch App**: Double-click an app row, press `Enter`, or click **Open** on the selected row.
 - **Pin / Unpin**: Right-click any app row → **Pin / Unpin** (persisted to `config.json` immediately).
-- **Flexible virtual display**: Right-click an app row and toggle **Use flexible virtual display** to pass `--flex-display` to future single-app windows, continuously resizing the Android virtual display to match the window. The setting is saved in `config.json`; it also works in compact mode.
+- **Streaming settings**: Click the gear in the device panel to configure global options for new single-app and full-screen sessions: audio output, always-on-top, flexible virtual display, maximum FPS, video bit rate, aspect-ratio lock, screen-off, and stay-awake. Existing windows are not restarted. In compact mode, flexible display omits fixed window dimensions that scrcpy does not support with `--flex-display`.
 - **Search & Navigate**: Search box auto-focuses on open; press `↓` to jump to the list; `Esc` clears search first, then hides to tray.
 - **Global Hotkey**: `Ctrl+Alt+L` toggles the launcher window from anywhere.
 - **Wireless Setup**: Connect via USB once, then click **Enable Wi-Fi** on the left **Wi-Fi** row to auto-detect LAN IP and enable `tcpip 5555`.
@@ -96,12 +96,17 @@ Generated automatically on first launch (see [config.example.json](config.exampl
 | `pinned` | `[]` | Array of pinned Android package names |
 | `alwaysOnTop` | `true` | Default topmost state for new mirroring windows |
 | `compactMode` | `false` | Start in borderless compact mini-window mode (implies topmost) |
-| `flexDisplay` | `false` | Pass `--flex-display` to new single-app virtual displays (scrcpy 5.1+; configurable from an app row's right-click menu) |
+| `flexDisplay` | `false` | Pass `--flex-display` to new single-app virtual displays (scrcpy 5.1+; configure from the main window's gear) |
+| `audioEnabled` | `true` | Enable audio output; if enabled, additional concurrent sessions are still automatically muted |
 | `refreshHours` | `24` | Auto-refresh interval for cached app list (hours) |
-| `maxFps` | `60` | Frame rate cap (`15`–`120`; compact fullscreen caps at `30`) |
+| `maxFps` | `60` | Frame rate cap (`15`–`120`; configurable in streaming settings) |
+| `videoBitRate` | `""` | Optional scrcpy bit-rate value (e.g. `8M`, `2000K`, or `8000000`); blank keeps existing per-mode defaults |
 | `wifiVideoBuffer` | `40` | Video buffer in ms for wireless streams (`0`–`500`, `0` disables) |
 | `videoCodec` | `""` | Video codec (`""` for default `h264`, or `h264` / `h265` / `av1`) |
 | `screenOffTimeout` | `3600` | Temporary phone screen-off timeout in seconds during mirroring (`0` disables) |
+| `noWindowAspectRatioLock` | `false` | Pass `--no-window-aspect-ratio-lock` to let mirror windows resize without a fixed aspect ratio |
+| `turnScreenOff` | `false` | Pass `--turn-screen-off` to turn off the phone display while mirroring |
+| `stayAwake` | `false` | Pass `--stay-awake` while mirroring (requires the device to be plugged in) |
 | `language` | `"auto"` | UI language (`"auto"` follows Windows display language — Chinese for `zh-*`, English otherwise; or force `"en"` / `"zh"`, also switchable from the tray menu) |
 
 ---

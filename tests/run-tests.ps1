@@ -58,13 +58,19 @@ try {
         Assert-True $c.AlwaysOnTop 'AlwaysOnTop'
         Assert-True (-not $c.CompactMode) 'CompactMode'
         Assert-True (-not $c.FlexDisplay) 'FlexDisplay 默认关闭'
+        Assert-True $c.AudioEnabled 'AudioEnabled 默认开启'
         Assert-Equal 24 $c.RefreshHours 'RefreshHours'
+        Assert-Equal 60 $c.MaxFps 'MaxFps 默认 60'
+        Assert-Equal '' $c.VideoBitRate 'VideoBitRate 默认自动'
         Assert-Equal '' $c.VideoCodec 'VideoCodec 默认空'
         Assert-Equal 40 $c.WifiVideoBuffer 'WifiVideoBuffer 默认 40'
+        Assert-True (-not $c.NoWindowAspectRatioLock) '默认锁定宽高比'
+        Assert-True (-not $c.TurnScreenOff) 'TurnScreenOff 默认关闭'
+        Assert-True (-not $c.StayAwake) 'StayAwake 默认关闭'
     }
 
     Test-Case '自定义配置解析 + 过滤空 pinned' {
-        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"flexDisplay":true,"refreshHours":12.5,"videoCodec":"H265","wifiVideoBuffer":60}'
+        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"flexDisplay":true,"audioEnabled":false,"refreshHours":12.5,"maxFps":75,"videoBitRate":"8M","videoCodec":"H265","wifiVideoBuffer":60,"noWindowAspectRatioLock":true,"turnScreenOff":true,"stayAwake":true}'
         $c = ConvertTo-AppConfig -Object ($raw | ConvertFrom-Json)
         Assert-True $c.Loaded 'Loaded'
         Assert-Equal 'C:\x\scrcpy.exe' $c.Scrcpy 'Scrcpy'
@@ -74,9 +80,15 @@ try {
         Assert-True (-not $c.AlwaysOnTop) 'AlwaysOnTop'
         Assert-True $c.CompactMode 'CompactMode'
         Assert-True $c.FlexDisplay 'FlexDisplay'
+        Assert-True (-not $c.AudioEnabled) 'AudioEnabled'
         Assert-Equal 12.5 $c.RefreshHours 'RefreshHours'
+        Assert-Equal 75 $c.MaxFps 'MaxFps'
+        Assert-Equal '8M' $c.VideoBitRate 'VideoBitRate'
         Assert-Equal 'h265' $c.VideoCodec 'VideoCodec 小写化'
         Assert-Equal 60 $c.WifiVideoBuffer 'WifiVideoBuffer'
+        Assert-True $c.NoWindowAspectRatioLock 'NoWindowAspectRatioLock'
+        Assert-True $c.TurnScreenOff 'TurnScreenOff'
+        Assert-True $c.StayAwake 'StayAwake'
     }
 
     Test-Case 'videoCodec 与 wifiVideoBuffer 非法值回退默认' {
@@ -87,6 +99,15 @@ try {
         Assert-Equal 40 $cBig.WifiVideoBuffer '超上限回退 40'
         $cZero = ConvertTo-AppConfig -Object ('{"wifiVideoBuffer":0}' | ConvertFrom-Json)
         Assert-Equal 0 $cZero.WifiVideoBuffer '0 表示关闭缓冲'
+    }
+
+    Test-Case 'videoBitRate 校验安全格式' {
+        Assert-Equal '8M' (ConvertTo-AppConfig -Object ('{"videoBitRate":" 8M "}' | ConvertFrom-Json)).VideoBitRate '8M trim'
+        Assert-Equal '2000K' (ConvertTo-AppConfig -Object ('{"videoBitRate":"2000K"}' | ConvertFrom-Json)).VideoBitRate '2000K'
+        Assert-Equal '' (ConvertTo-AppConfig -Object ('{"videoBitRate":"8M;evil"}' | ConvertFrom-Json)).VideoBitRate '过滤参数注入字符'
+        Assert-True (Test-ValidVideoBitRate -Value '8000000') '接受纯数值 bitrate'
+        Assert-True (-not (Test-ValidVideoBitRate -Value '-b 8M')) '拒绝参数片段'
+        Assert-True (-not (Test-ValidVideoBitRate -Value '0')) '拒绝零码率'
     }
 
     Test-Case 'refreshHours 非法值回退 24' {
@@ -160,6 +181,8 @@ try {
         Assert-Equal 'bin\scrcpy\scrcpy.exe' $loaded.Scrcpy '内置 scrcpy 写相对路径'
         Assert-Equal 'bin\scrcpy\adb.exe' $loaded.Adb '内置 adb 写相对路径'
         Assert-True (-not $loaded.FlexDisplay) 'flexDisplay 默认关闭'
+        Assert-True $loaded.AudioEnabled 'audioEnabled 默认开启'
+        Assert-Equal '' $loaded.VideoBitRate 'videoBitRate 默认自动'
         Assert-Equal '' $loaded.Tcpip '默认 tcpip 为空'
         Assert-True (-not (Initialize-AppConfigIfMissing -ConfigFile $cfgFile -RootDir $fakeRoot)) '已存在时不覆盖'
     }
@@ -188,17 +211,25 @@ try {
         Assert-Equal 'a.b' (@($c.Pinned) -join ',') 'pinned 保留'
     }
 
-    Test-Case 'Set-FlexDisplayInConfig 保留其他字段' {
-        $p = Join-Path $tmpRoot 'cfg-flex-display.json'
+    Test-Case 'Set-GlobalStreamOptionsInConfig 保存并更新参数' {
+        $p = Join-Path $tmpRoot 'cfg-stream-options.json'
         [System.IO.File]::WriteAllText($p, '{"scrcpy":"C:\\s.exe","alwaysOnTop":true,"compactMode":false}', (New-Object System.Text.UTF8Encoding($false)))
-        Set-FlexDisplayInConfig -ConfigFile $p -FlexDisplay $true
+        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $false -FlexDisplay $true -AudioEnabled $false -MaxFps 90 -VideoBitRate '8M' -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true
         $c = Get-AppConfig -Path $p
         Assert-True $c.Loaded 'Loaded'
         Assert-True $c.FlexDisplay 'flexDisplay 已改 true'
         Assert-Equal 'C:\s.exe' $c.Scrcpy '保留其他字段'
-        Assert-True $c.AlwaysOnTop '保留 alwaysOnTop'
-        Set-FlexDisplayInConfig -ConfigFile $p -FlexDisplay $false
+        Assert-True (-not $c.AlwaysOnTop) 'alwaysOnTop 已更新'
+        Assert-True (-not $c.AudioEnabled) 'audioEnabled 已更新'
+        Assert-Equal 90 $c.MaxFps 'maxFps 已更新'
+        Assert-Equal '8M' $c.VideoBitRate 'videoBitRate 已更新'
+        Assert-True $c.NoWindowAspectRatioLock 'noWindowAspectRatioLock 已更新'
+        Assert-True $c.TurnScreenOff 'turnScreenOff 已更新'
+        Assert-True $c.StayAwake 'stayAwake 已更新'
+        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 60 -VideoBitRate '' -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false
         Assert-True (-not (Get-AppConfig -Path $p).FlexDisplay) 'flexDisplay 可关闭'
+        Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 121 -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝超范围 maxFps'
+        Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 60 -VideoBitRate '8M --no-audio' -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝非法 bitrate'
     }
 
     Test-Case 'Set-PackagePinned 增删与去重' {
@@ -258,6 +289,10 @@ try {
         Assert-True ($flexCompact -like '*--flex-display*--always-on-top*--start-app=+com.a.b*') '精简模式兼容 flex display'
         Assert-True ($flexCompact -notlike '*--window-width=*') 'flex display 不传 --window-width'
         Assert-True ($flexCompact -notlike '*--window-height=*') 'flex display 不传 --window-height'
+        $advanced = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -Title 'A' -FlexDisplay $true -MaxFps 75 -VideoBitRate '8M' -NoAudio -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true) -join ' '
+        Assert-True ($advanced -like '*--max-fps=75*--video-bit-rate=8M*--flex-display*--no-audio*--no-window-aspect-ratio-lock*--turn-screen-off*--stay-awake*') '应用窗口包含全局参数'
+        Assert-True ($advanced -notlike '*--audio-buffer*') '禁用音频时不传 audio-buffer'
+        Assert-Throws { Build-SingleAppArgs -Serial 'ABC' -Package 'com.a.b' -VideoBitRate '8M;evil' } '构造器拒绝非法 bitrate'
         $h265 = @(Build-SingleAppArgs -Serial '192.168.1.100:5555' -Package 'com.a.b' -Title 'A' -VideoCodec 'h265' -WifiVideoBuffer 0) -join ' '
         Assert-True ($h265 -like '*--video-codec=h265*') '可选编码器 h265'
         Assert-True ($h265 -notlike '*--video-buffer*') 'WifiVideoBuffer=0 不传视频缓冲'
@@ -305,6 +340,14 @@ try {
         $usbNoAudio = @(Build-FullScreenArgs -Mode 'usb' -Serial 'ABC123' -NoAudio) -join ' '
         Assert-Equal '-s "ABC123" --max-fps=60 --no-audio --window-title="手机投屏 USB"' $usbNoAudio 'USB NoAudio'
         Assert-True ($usbNoAudio -notlike '*--audio-buffer*') 'USB NoAudio 不含 audio-buffer'
+    }
+
+    Test-Case 'Build-FullScreenArgs 支持全局 scrcpy 设置' {
+        $args = @(Build-FullScreenArgs -Mode 'usb' -Serial 'ABC123' -MaxFps 75 -VideoBitRate '8M' -NoAudio -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true) -join ' '
+        Assert-True ($args -like '*--max-fps=75*--video-bit-rate=8M*--no-audio*--no-window-aspect-ratio-lock*--turn-screen-off*--stay-awake*') '整屏参数包含全局设置'
+        Assert-True ($args -notlike '*--audio-buffer*') '整屏禁用音频不传 audio-buffer'
+        $wifi = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip '192.168.1.100:5555' -VideoBitRate '6M') -join ' '
+        Assert-True ($wifi -like '*--video-bit-rate=6M*') '无线整屏使用自定义码率'
     }
 
     Test-Case 'Build-FullScreenArgs Wi-Fi 普通/精简' {

@@ -105,21 +105,26 @@ function Invoke-WithNamedMutex {
 
 function Get-DefaultAppConfig {
     return [pscustomobject]@{
-        Scrcpy           = ''
-        Adb              = ''
-        Tcpip            = ''
-        Pinned           = @()
-        AlwaysOnTop      = $true
-        CompactMode      = $false
-        FlexDisplay      = $false
-        RefreshHours     = [double]24
-        MaxFps           = 60
-        VideoCodec       = ''
-        WifiVideoBuffer  = 40
-        ScreenOffTimeout = 3600
-        Language         = 'auto'
-        Loaded           = $false
-        Error            = ''
+        Scrcpy                  = ''
+        Adb                     = ''
+        Tcpip                   = ''
+        Pinned                  = @()
+        AlwaysOnTop             = $true
+        CompactMode             = $false
+        FlexDisplay             = $false
+        AudioEnabled            = $true
+        RefreshHours            = [double]24
+        MaxFps                  = 60
+        VideoBitRate            = ''
+        VideoCodec              = ''
+        WifiVideoBuffer         = 40
+        ScreenOffTimeout        = 3600
+        NoWindowAspectRatioLock = $false
+        TurnScreenOff           = $false
+        StayAwake               = $false
+        Language                = 'auto'
+        Loaded                  = $false
+        Error                   = ''
     }
 }
 
@@ -151,6 +156,7 @@ function ConvertTo-AppConfig {
     if ($null -ne $Object.alwaysOnTop) { $conf.AlwaysOnTop = [bool]$Object.alwaysOnTop }
     if ($null -ne $Object.compactMode) { $conf.CompactMode = [bool]$Object.compactMode }
     if ($null -ne $Object.flexDisplay) { $conf.FlexDisplay = [bool]$Object.flexDisplay }
+    if ($null -ne $Object.audioEnabled) { $conf.AudioEnabled = [bool]$Object.audioEnabled }
     if ($null -ne $Object.refreshHours) {
         try {
             $rh = [double]$Object.refreshHours
@@ -162,6 +168,10 @@ function ConvertTo-AppConfig {
             $mf = [int]$Object.maxFps
             if ($mf -ge 15 -and $mf -le 120) { $conf.MaxFps = $mf }
         } catch {}
+    }
+    if ($null -ne $Object.videoBitRate) {
+        $bitRate = ([string]$Object.videoBitRate).Trim()
+        if (-not $bitRate -or (Test-ValidVideoBitRate -Value $bitRate)) { $conf.VideoBitRate = $bitRate }
     }
     if ($null -ne $Object.videoCodec) {
         $vc = ([string]$Object.videoCodec).Trim().ToLower()
@@ -179,6 +189,9 @@ function ConvertTo-AppConfig {
             if ($sot -ge 0 -and $sot -le 86400) { $conf.ScreenOffTimeout = $sot }
         } catch {}
     }
+    if ($null -ne $Object.noWindowAspectRatioLock) { $conf.NoWindowAspectRatioLock = [bool]$Object.noWindowAspectRatioLock }
+    if ($null -ne $Object.turnScreenOff) { $conf.TurnScreenOff = [bool]$Object.turnScreenOff }
+    if ($null -ne $Object.stayAwake) { $conf.StayAwake = [bool]$Object.stayAwake }
     if ($null -ne $Object.language) {
         $lg = ([string]$Object.language).Trim().ToLower()
         if ($lg -in @('auto', 'zh', 'en')) { $conf.Language = $lg }
@@ -332,11 +345,16 @@ function Initialize-AppConfigIfMissing {
             alwaysOnTop      = $true
             compactMode      = $false
             flexDisplay      = $false
+            audioEnabled     = $true
             refreshHours     = 24
             maxFps           = 60
+            videoBitRate     = ''
             wifiVideoBuffer  = 40
             videoCodec       = ''
             screenOffTimeout = 3600
+            noWindowAspectRatioLock = $false
+            turnScreenOff    = $false
+            stayAwake        = $false
             language         = 'auto'
         }
         $json = ($obj | ConvertTo-Json -Depth 6) + "`r`n"
@@ -366,21 +384,46 @@ function Set-WindowOptionsInConfig {
     }
 }
 
-function Set-FlexDisplayInConfig {
+function Set-GlobalStreamOptionsInConfig {
     param(
         [string]$ConfigFile,
-        [bool]$FlexDisplay
+        [bool]$AlwaysOnTop,
+        [bool]$FlexDisplay,
+        [bool]$AudioEnabled,
+        [int]$MaxFps,
+        [string]$VideoBitRate = '',
+        [bool]$NoWindowAspectRatioLock,
+        [bool]$TurnScreenOff,
+        [bool]$StayAwake
     )
+    if ($MaxFps -lt 15 -or $MaxFps -gt 120) { throw "maxFps 超出范围（15-120）: $MaxFps" }
+    $cleanBitRate = ([string]$VideoBitRate).Trim()
+    if ($cleanBitRate -and -not (Test-ValidVideoBitRate -Value $cleanBitRate)) {
+        throw "videoBitRate 格式不合法（示例：8M、2000K 或 8000000）: [$VideoBitRate]"
+    }
     Invoke-WithNamedMutex -Name 'scrcpy-launcher-config' -Body {
         $raw = [System.IO.File]::ReadAllText($ConfigFile, [System.Text.Encoding]::UTF8)
         $obj = $raw | ConvertFrom-Json
         if ($null -eq $obj) { throw "配置文件为空: $ConfigFile" }
+        $obj | Add-Member -NotePropertyName alwaysOnTop -NotePropertyValue ([bool]$AlwaysOnTop) -Force
         $obj | Add-Member -NotePropertyName flexDisplay -NotePropertyValue ([bool]$FlexDisplay) -Force
+        $obj | Add-Member -NotePropertyName audioEnabled -NotePropertyValue ([bool]$AudioEnabled) -Force
+        $obj | Add-Member -NotePropertyName maxFps -NotePropertyValue ([int]$MaxFps) -Force
+        $obj | Add-Member -NotePropertyName videoBitRate -NotePropertyValue $cleanBitRate -Force
+        $obj | Add-Member -NotePropertyName noWindowAspectRatioLock -NotePropertyValue ([bool]$NoWindowAspectRatioLock) -Force
+        $obj | Add-Member -NotePropertyName turnScreenOff -NotePropertyValue ([bool]$TurnScreenOff) -Force
+        $obj | Add-Member -NotePropertyName stayAwake -NotePropertyValue ([bool]$StayAwake) -Force
         $json = ($obj | ConvertTo-Json -Depth 6) + "`r`n"
         $tmp = $ConfigFile + '.' + $PID + '.tmp'
         [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
         Move-Item -LiteralPath $tmp -Destination $ConfigFile -Force
     }
+}
+
+function Test-ValidVideoBitRate {
+    param([string]$Value = '')
+    if (-not $Value) { return $false }
+    return ($Value.Trim() -match '^[1-9][0-9]*[kKmM]?$')
 }
 
 function Set-PackagePinned {
@@ -597,9 +640,23 @@ function Get-UiTextTable {
             'menu.pin'              = '置顶「{0}」'
             'menu.unpin'            = '取消置顶「{0}」'
             'menu.copy_pkg'         = '复制包名'
-            'menu.flex_display'     = '新应用窗口启用可变虚拟屏 (--flex-display)'
-            'tip.flex_display'      = '需 scrcpy 5.1+；对之后启动的单应用虚拟屏生效，精简模式下也可用'
-            'err.save_flex_display' = '保存可变虚拟屏设置失败：{0}'
+            'settings.open'         = '投屏设置'
+            'settings.title'        = 'scrcpy 投屏设置'
+            'settings.description'  = '以下选项应用于之后启动的投屏窗口；当前窗口不会变更。'
+            'settings.always_top'   = '新窗口始终置顶 (--always-on-top)'
+            'settings.flex_display' = '单应用窗口随窗口尺寸调整虚拟屏 (--flex-display)'
+            'settings.audio'        = '启用音频输出（其他并行会话仍自动静音）'
+            'settings.aspect_lock'  = '允许窗口自由调整宽高比 (--no-window-aspect-ratio-lock)'
+            'settings.max_fps'      = '最大帧率（15-120）'
+            'settings.bit_rate'     = '视频码率（可留空使用默认值，例如 8M）'
+            'settings.turn_screen_off' = '投屏时关闭手机屏幕 (--turn-screen-off)'
+            'settings.stay_awake'   = '投屏期间保持手机唤醒 (--stay-awake；设备需连接电源)'
+            'settings.save'         = '保存'
+            'settings.cancel'       = '取消'
+            'settings.invalid_fps'  = '最大帧率必须是 15 到 120 之间的整数。'
+            'settings.invalid_bit_rate' = '码率格式无效。请输入如 8M、2000K 或 8000000，或留空使用默认值。'
+            'settings.save_failed' = '保存投屏设置失败：{0}'
+            'settings.saved'       = '投屏设置已保存；仅对之后启动的窗口生效。'
             'menu.usb_to_wifi'      = '从 USB 一键开启无线 (5555)'
             'menu.retry_wifi'       = '重新连接无线（含 mDNS 自动发现）'
             'menu.disc_wifi'        = '断开无线 ({0})'
@@ -737,9 +794,23 @@ function Get-UiTextTable {
             'menu.pin'              = 'Pin "{0}"'
             'menu.unpin'            = 'Unpin "{0}"'
             'menu.copy_pkg'         = 'Copy package name'
-            'menu.flex_display'     = 'Use flexible virtual display for new app windows (--flex-display)'
-            'tip.flex_display'      = 'Requires scrcpy 5.1+; applies to future single-app virtual displays, including compact mode'
-            'err.save_flex_display' = 'Failed to save flexible display setting: {0}'
+            'settings.open'         = 'Streaming Settings'
+            'settings.title'        = 'scrcpy Streaming Settings'
+            'settings.description'  = 'These options apply to newly launched mirror windows; existing windows are unchanged.'
+            'settings.always_top'   = 'Keep new windows always on top (--always-on-top)'
+            'settings.flex_display' = 'Resize single-app virtual display with its window (--flex-display)'
+            'settings.audio'        = 'Enable audio output (additional concurrent sessions remain muted automatically)'
+            'settings.aspect_lock'  = 'Allow free window aspect-ratio resizing (--no-window-aspect-ratio-lock)'
+            'settings.max_fps'      = 'Maximum frame rate (15-120)'
+            'settings.bit_rate'     = 'Video bit rate (optional; e.g. 8M; blank uses defaults)'
+            'settings.turn_screen_off' = 'Turn off the phone screen while mirroring (--turn-screen-off)'
+            'settings.stay_awake'   = 'Keep the phone awake while mirroring (--stay-awake; device must be plugged in)'
+            'settings.save'         = 'Save'
+            'settings.cancel'       = 'Cancel'
+            'settings.invalid_fps'  = 'Maximum frame rate must be an integer from 15 to 120.'
+            'settings.invalid_bit_rate' = 'Invalid bit rate. Enter e.g. 8M, 2000K, or 8000000, or leave blank to use defaults.'
+            'settings.save_failed' = 'Failed to save streaming settings: {0}'
+            'settings.saved'       = 'Streaming settings saved; they apply to newly launched windows only.'
             'menu.usb_to_wifi'      = 'Enable Wi-Fi (5555) via USB'
             'menu.retry_wifi'       = 'Reconnect Wi-Fi (with mDNS discovery)'
             'menu.disc_wifi'        = 'Disconnect Wi-Fi ({0})'
@@ -1025,21 +1096,32 @@ function Build-SingleAppArgs {
         [bool]$CompactMode = $false,
         [switch]$NoAudio = $false,
         [int]$MaxFps = 60,
+        [string]$VideoBitRate = '',
         [string]$VideoCodec = '',
         [int]$WifiVideoBuffer = 40,
         [bool]$FlexDisplay = $false,
+        [bool]$NoWindowAspectRatioLock = $false,
+        [bool]$TurnScreenOff = $false,
+        [bool]$StayAwake = $false,
         [int]$ScreenOffTimeout = 0
     )
     Assert-ValidSerial -Serial $Serial -Label '设备序列号'
     if ($Package -notmatch '^[A-Za-z0-9._]+$') {
         throw "包名不合法: [$Package]"
     }
+    if ($VideoBitRate -and -not (Test-ValidVideoBitRate -Value $VideoBitRate)) {
+        throw "videoBitRate 格式不合法: [$VideoBitRate]"
+    }
+    $VideoBitRate = ([string]$VideoBitRate).Trim()
     $cleanTitle = Get-CleanTitle -Title $Title
     if (-not $cleanTitle) { $cleanTitle = $Package }
     $fps = if ($MaxFps -ge 15 -and $MaxFps -le 120) { $MaxFps } else { 60 }
     $isWireless = Test-IsWirelessSerial -Serial $Serial
     $a = @('-s', ('"{0}"' -f $Serial))
-    $a += @('--new-display', '--no-vd-system-decorations', ('--max-fps=' + $fps), '-b', '4M', '-m', '1024')
+    $a += @('--new-display', '--no-vd-system-decorations', ('--max-fps=' + $fps))
+    if ($VideoBitRate) { $a += ('--video-bit-rate=' + $VideoBitRate) } else { $a += @('-b', '4M') }
+    $a += '-m'
+    $a += '1024'
     $vc = if ($VideoCodec) { $VideoCodec.Trim().ToLower() } else { '' }
     if ($vc -in @('h264', 'h265', 'av1')) { $a += ('--video-codec=' + $vc) }
     if ($isWireless -and $WifiVideoBuffer -gt 0) {
@@ -1052,6 +1134,9 @@ function Build-SingleAppArgs {
         $audioBuf = Resolve-AudioBufferMs -IsWireless $isWireless -WifiVideoBuffer $WifiVideoBuffer
         $a += ('--audio-buffer=' + $audioBuf)
     }
+    if ($NoWindowAspectRatioLock) { $a += '--no-window-aspect-ratio-lock' }
+    if ($TurnScreenOff) { $a += '--turn-screen-off' }
+    if ($StayAwake) { $a += '--stay-awake' }
     if ($ScreenOffTimeout -gt 0) { $a += ('--screen-off-timeout=' + $ScreenOffTimeout) }
     if ($CompactMode -and $FlexDisplay) {
         $a += '--always-on-top'
@@ -1072,11 +1157,19 @@ function Build-FullScreenArgs {
         [bool]$CompactMode = $false,
         [switch]$NoAudio = $false,
         [int]$MaxFps = 0,
+        [string]$VideoBitRate = '',
         [string]$VideoCodec = '',
         [int]$WifiVideoBuffer = 40,
         [int]$ScreenOffTimeout = 0,
+        [bool]$NoWindowAspectRatioLock = $false,
+        [bool]$TurnScreenOff = $false,
+        [bool]$StayAwake = $false,
         [string]$WindowTitle = ''
     )
+    if ($VideoBitRate -and -not (Test-ValidVideoBitRate -Value $VideoBitRate)) {
+        throw "videoBitRate 格式不合法: [$VideoBitRate]"
+    }
+    $VideoBitRate = ([string]$VideoBitRate).Trim()
     $audioBuf = Resolve-AudioBufferMs -IsWireless ($Mode -eq 'wifi') -WifiVideoBuffer $WifiVideoBuffer
     $audioArgs = @('--audio-buffer=' + $audioBuf)
     if ($NoAudio) { $audioArgs = @('--no-audio') }
@@ -1087,6 +1180,9 @@ function Build-FullScreenArgs {
     if ($WifiVideoBuffer -gt 0) { $wifiBufArgs = @('--video-buffer=' + $WifiVideoBuffer) }
     $screenArgs = @()
     if ($ScreenOffTimeout -gt 0) { $screenArgs += ('--screen-off-timeout=' + $ScreenOffTimeout) }
+    if ($NoWindowAspectRatioLock) { $screenArgs += '--no-window-aspect-ratio-lock' }
+    if ($TurnScreenOff) { $screenArgs += '--turn-screen-off' }
+    if ($StayAwake) { $screenArgs += '--stay-awake' }
     $hasCustomFps = ($MaxFps -ge 15 -and $MaxFps -le 120)
     $compactFps = if ($hasCustomFps) { [Math]::Min($MaxFps, 30) } else { 30 }
     $a = @()
@@ -1095,10 +1191,12 @@ function Build-FullScreenArgs {
         $usbTitle = Get-CleanTitle -Title $WindowTitle
         if (-not $usbTitle) { $usbTitle = '手机投屏 USB' }
         if ($CompactMode) {
-            $a = @('-s', ('"{0}"' -f $Serial), ('--max-fps=' + $compactFps), '-b', '4M', '-m', '1024') + $codecArgs + $audioArgs + $screenArgs + @('--window-title="' + $usbTitle + '"')
+            $usbBitRateArgs = if ($VideoBitRate) { @('--video-bit-rate=' + $VideoBitRate) } else { @('-b', '4M') }
+            $a = @('-s', ('"{0}"' -f $Serial), ('--max-fps=' + $compactFps)) + $usbBitRateArgs + @('-m', '1024') + $codecArgs + $audioArgs + $screenArgs + @('--window-title="' + $usbTitle + '"')
         } else {
             $usbFps = if ($hasCustomFps) { $MaxFps } else { 60 }
-            $a = @('-s', ('"{0}"' -f $Serial), ('--max-fps=' + $usbFps)) + $codecArgs + $audioArgs + $screenArgs + @('--window-title="' + $usbTitle + '"')
+            $usbBitRateArgs = if ($VideoBitRate) { @('--video-bit-rate=' + $VideoBitRate) } else { @() }
+            $a = @('-s', ('"{0}"' -f $Serial), ('--max-fps=' + $usbFps)) + $usbBitRateArgs + $codecArgs + $audioArgs + $screenArgs + @('--window-title="' + $usbTitle + '"')
         }
     } else {
         Assert-ValidSerial -Serial $Tcpip -Label '无线地址'
@@ -1106,10 +1204,12 @@ function Build-FullScreenArgs {
         if (-not $wifiTitle) { $wifiTitle = '手机投屏 无线' }
         $connArgs = @(if ($Tcpip -match ':\d+$') { "--tcpip=$Tcpip" } else { '-s'; ('"{0}"' -f $Tcpip) })
         if ($CompactMode) {
-            $a = $connArgs + @(('--max-fps=' + $compactFps), '-b', '4M', '-m', '1024') + $codecArgs + $wifiBufArgs + $audioArgs + $screenArgs + @('--window-title="' + $wifiTitle + '"')
+            $wifiCompactBitRateArgs = if ($VideoBitRate) { @('--video-bit-rate=' + $VideoBitRate) } else { @('-b', '4M') }
+            $a = $connArgs + @(('--max-fps=' + $compactFps)) + $wifiCompactBitRateArgs + @('-m', '1024') + $codecArgs + $wifiBufArgs + $audioArgs + $screenArgs + @('--window-title="' + $wifiTitle + '"')
         } else {
             $wifiFps = if ($hasCustomFps) { $MaxFps } else { 30 }
-            $a = $connArgs + @(('--max-fps=' + $wifiFps), '-b', '8M', '-m', '1280') + $codecArgs + $wifiBufArgs + $audioArgs + $screenArgs + @('--window-title="' + $wifiTitle + '"')
+            $wifiBitRateArgs = if ($VideoBitRate) { @('--video-bit-rate=' + $VideoBitRate) } else { @('-b', '8M') }
+            $a = $connArgs + @(('--max-fps=' + $wifiFps)) + $wifiBitRateArgs + @('-m', '1280') + $codecArgs + $wifiBufArgs + $audioArgs + $screenArgs + @('--window-title="' + $wifiTitle + '"')
         }
     }
     $a += @(Build-WindowArgs -AlwaysOnTop $AlwaysOnTop -CompactMode $CompactMode)

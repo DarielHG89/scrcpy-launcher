@@ -236,11 +236,16 @@ public static class PortableLauncher {
         alwaysOnTop      = $true
         compactMode      = $false
         flexDisplay      = $false
+        audioEnabled     = $true
         refreshHours     = 24
         maxFps           = 60
+        videoBitRate     = ''
         wifiVideoBuffer  = 40
         videoCodec       = ''
         screenOffTimeout = 3600
+        noWindowAspectRatioLock = $false
+        turnScreenOff    = $false
+        stayAwake        = $false
         language         = 'auto'
     }
     $cfgJson = ($portableCfg | ConvertTo-Json -Depth 6) + "`r`n"
