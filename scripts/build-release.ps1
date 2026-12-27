@@ -235,6 +235,7 @@ public static class PortableLauncher {
         pinned           = @()
         alwaysOnTop      = $true
         compactMode      = $false
+        flexDisplay      = $false
         refreshHours     = 24
         maxFps           = 60
         wifiVideoBuffer  = 40

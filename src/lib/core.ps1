@@ -111,6 +111,7 @@ function Get-DefaultAppConfig {
         Pinned           = @()
         AlwaysOnTop      = $true
         CompactMode      = $false
+        FlexDisplay      = $false
         RefreshHours     = [double]24
         MaxFps           = 60
         VideoCodec       = ''
@@ -149,6 +150,7 @@ function ConvertTo-AppConfig {
     $conf.Pinned = @($pinned)
     if ($null -ne $Object.alwaysOnTop) { $conf.AlwaysOnTop = [bool]$Object.alwaysOnTop }
     if ($null -ne $Object.compactMode) { $conf.CompactMode = [bool]$Object.compactMode }
+    if ($null -ne $Object.flexDisplay) { $conf.FlexDisplay = [bool]$Object.flexDisplay }
     if ($null -ne $Object.refreshHours) {
         try {
             $rh = [double]$Object.refreshHours
@@ -329,6 +331,7 @@ function Initialize-AppConfigIfMissing {
             pinned           = @()
             alwaysOnTop      = $true
             compactMode      = $false
+            flexDisplay      = $false
             refreshHours     = 24
             maxFps           = 60
             wifiVideoBuffer  = 40
@@ -356,6 +359,23 @@ function Set-WindowOptionsInConfig {
         if ($null -eq $obj) { throw "配置文件为空: $ConfigFile" }
         $obj | Add-Member -NotePropertyName alwaysOnTop -NotePropertyValue ([bool]$AlwaysOnTop) -Force
         $obj | Add-Member -NotePropertyName compactMode -NotePropertyValue ([bool]$CompactMode) -Force
+        $json = ($obj | ConvertTo-Json -Depth 6) + "`r`n"
+        $tmp = $ConfigFile + '.' + $PID + '.tmp'
+        [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $tmp -Destination $ConfigFile -Force
+    }
+}
+
+function Set-FlexDisplayInConfig {
+    param(
+        [string]$ConfigFile,
+        [bool]$FlexDisplay
+    )
+    Invoke-WithNamedMutex -Name 'scrcpy-launcher-config' -Body {
+        $raw = [System.IO.File]::ReadAllText($ConfigFile, [System.Text.Encoding]::UTF8)
+        $obj = $raw | ConvertFrom-Json
+        if ($null -eq $obj) { throw "配置文件为空: $ConfigFile" }
+        $obj | Add-Member -NotePropertyName flexDisplay -NotePropertyValue ([bool]$FlexDisplay) -Force
         $json = ($obj | ConvertTo-Json -Depth 6) + "`r`n"
         $tmp = $ConfigFile + '.' + $PID + '.tmp'
         [System.IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding($false)))
@@ -577,6 +597,9 @@ function Get-UiTextTable {
             'menu.pin'              = '置顶「{0}」'
             'menu.unpin'            = '取消置顶「{0}」'
             'menu.copy_pkg'         = '复制包名'
+            'menu.flex_display'     = '新应用窗口启用可变虚拟屏 (--flex-display)'
+            'tip.flex_display'      = '需 scrcpy 5.1+；对之后启动的单应用虚拟屏生效，精简模式下也可用'
+            'err.save_flex_display' = '保存可变虚拟屏设置失败：{0}'
             'menu.usb_to_wifi'      = '从 USB 一键开启无线 (5555)'
             'menu.retry_wifi'       = '重新连接无线（含 mDNS 自动发现）'
             'menu.disc_wifi'        = '断开无线 ({0})'
@@ -714,6 +737,9 @@ function Get-UiTextTable {
             'menu.pin'              = 'Pin "{0}"'
             'menu.unpin'            = 'Unpin "{0}"'
             'menu.copy_pkg'         = 'Copy package name'
+            'menu.flex_display'     = 'Use flexible virtual display for new app windows (--flex-display)'
+            'tip.flex_display'      = 'Requires scrcpy 5.1+; applies to future single-app virtual displays, including compact mode'
+            'err.save_flex_display' = 'Failed to save flexible display setting: {0}'
             'menu.usb_to_wifi'      = 'Enable Wi-Fi (5555) via USB'
             'menu.retry_wifi'       = 'Reconnect Wi-Fi (with mDNS discovery)'
             'menu.disc_wifi'        = 'Disconnect Wi-Fi ({0})'
@@ -1001,6 +1027,7 @@ function Build-SingleAppArgs {
         [int]$MaxFps = 60,
         [string]$VideoCodec = '',
         [int]$WifiVideoBuffer = 40,
+        [bool]$FlexDisplay = $false,
         [int]$ScreenOffTimeout = 0
     )
     Assert-ValidSerial -Serial $Serial -Label '设备序列号'
@@ -1018,6 +1045,7 @@ function Build-SingleAppArgs {
     if ($isWireless -and $WifiVideoBuffer -gt 0) {
         $a += ('--video-buffer=' + $WifiVideoBuffer)
     }
+    if ($FlexDisplay) { $a += '--flex-display' }
     if ($NoAudio) {
         $a += '--no-audio'
     } else {
@@ -1025,7 +1053,11 @@ function Build-SingleAppArgs {
         $a += ('--audio-buffer=' + $audioBuf)
     }
     if ($ScreenOffTimeout -gt 0) { $a += ('--screen-off-timeout=' + $ScreenOffTimeout) }
-    $a += @(Build-WindowArgs -AlwaysOnTop $AlwaysOnTop -CompactMode $CompactMode)
+    if ($CompactMode -and $FlexDisplay) {
+        $a += '--always-on-top'
+    } else {
+        $a += @(Build-WindowArgs -AlwaysOnTop $AlwaysOnTop -CompactMode $CompactMode)
+    }
     $a += ('--start-app=+{0}' -f $Package)
     $a += ('--window-title="{0}"' -f $cleanTitle)
     return $a

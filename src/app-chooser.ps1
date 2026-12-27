@@ -646,6 +646,7 @@ $tcpip = $appCfg.Tcpip
 $script:pinned = @($appCfg.Pinned)
 $script:alwaysOnTop = [bool]$appCfg.AlwaysOnTop
 $script:compactMode = [bool]$appCfg.CompactMode
+$script:flexDisplay = [bool]$appCfg.FlexDisplay
 $script:refreshHours = [double]$appCfg.RefreshHours
 $script:maxFps = [int]$appCfg.MaxFps
 $script:videoCodec = [string]$appCfg.VideoCodec
@@ -743,6 +744,7 @@ function Sync-WindowOptionsFromConfig {
         if ($cfg.Loaded) {
             $script:alwaysOnTop = [bool]$cfg.AlwaysOnTop
             $script:compactMode = [bool]$cfg.CompactMode
+            $script:flexDisplay = [bool]$cfg.FlexDisplay
             $script:tcpip = [string]$cfg.Tcpip
             $script:maxFps = [int]$cfg.MaxFps
             $script:videoCodec = [string]$cfg.VideoCodec
@@ -1132,7 +1134,7 @@ function Start-SingleApp([string]$serial, [string]$pkg, [string]$title) {
             $sameTarget = @($existing | Where-Object { $_.Kind -eq 'single' -and $_.Package -eq $pkg })
             $noAudio = Test-ShouldMuteNewSession -ExistingSessions $existing -TargetKind 'single' -TargetPackage $pkg
             try {
-                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout)
+                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -ScreenOffTimeout $script:screenOffTimeout)
             } catch {
                 Write-AppLog -Level ERROR -Component 'launch' -Message ("构建单应用参数失败: " + $_.Exception.Message + " pkg=" + $pkg + " serial=" + $serial)
                 return $false
@@ -2130,7 +2132,7 @@ if ($AutoPick) {
         $dryExisting = @(Get-ActiveSessions -NoCleanup)
         $dryNoAudio = Test-ShouldMuteNewSession -ExistingSessions $dryExisting -TargetKind 'single' -TargetPackage $AutoPick
         try {
-            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout)
+            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -ScreenOffTimeout $script:screenOffTimeout)
         } catch {
             Write-AppLog -Level ERROR -Component 'dryrun' -Message ("AutoPick dry-run 参数无效: " + $_.Exception.Message + " pkg=" + $AutoPick)
             Write-Output ('INVALID_ARGS ' + $_.Exception.Message)
@@ -5034,6 +5036,28 @@ $listBox.Add_MouseDown({
             Write-AppLog -Level WARN -Component 'ui' -Message ("复制包名失败: " + $_.Exception.Message)
         }
     })
+    $menu.ShowItemToolTips = $true
+    $miFlexDisplay = New-Object System.Windows.Forms.ToolStripMenuItem((T 'menu.flex_display'))
+    $miFlexDisplay.CheckOnClick = $true
+    $miFlexDisplay.Checked = [bool]$script:flexDisplay
+    $miFlexDisplay.ToolTipText = T 'tip.flex_display'
+    $miFlexDisplay.Add_Click({
+        param($s, $clickArgs)
+        $previous = [bool]$script:flexDisplay
+        $requested = [bool]$s.Checked
+        try {
+            Set-FlexDisplayInConfig -ConfigFile $configFile -FlexDisplay $requested
+            $script:flexDisplay = $requested
+            Write-AppLog -Component 'config' -Message ("可变虚拟屏设置已写回: flexDisplay=" + $requested)
+        } catch {
+            $s.Checked = $previous
+            $saveErr = $_.Exception.Message
+            Write-AppLog -Level ERROR -Component 'config' -Message ("保存可变虚拟屏设置失败: " + $saveErr)
+            Show-InlineNotice -Kind 'error' -Text (T 'err.save_flex_display' @($saveErr))
+        }
+    })
+    [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+    [void]$menu.Items.Add($miFlexDisplay)
     $script:rowMenu = $menu
     $menu.Show([System.Windows.Forms.Cursor]::Position)
 })

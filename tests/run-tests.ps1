@@ -57,13 +57,14 @@ try {
         Assert-Equal 0 @($c.Pinned).Count 'Pinned'
         Assert-True $c.AlwaysOnTop 'AlwaysOnTop'
         Assert-True (-not $c.CompactMode) 'CompactMode'
+        Assert-True (-not $c.FlexDisplay) 'FlexDisplay 默认关闭'
         Assert-Equal 24 $c.RefreshHours 'RefreshHours'
         Assert-Equal '' $c.VideoCodec 'VideoCodec 默认空'
         Assert-Equal 40 $c.WifiVideoBuffer 'WifiVideoBuffer 默认 40'
     }
 
     Test-Case '自定义配置解析 + 过滤空 pinned' {
-        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"refreshHours":12.5,"videoCodec":"H265","wifiVideoBuffer":60}'
+        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"flexDisplay":true,"refreshHours":12.5,"videoCodec":"H265","wifiVideoBuffer":60}'
         $c = ConvertTo-AppConfig -Object ($raw | ConvertFrom-Json)
         Assert-True $c.Loaded 'Loaded'
         Assert-Equal 'C:\x\scrcpy.exe' $c.Scrcpy 'Scrcpy'
@@ -72,6 +73,7 @@ try {
         Assert-Equal 'a.b,c.d' (@($c.Pinned) -join ',') 'Pinned'
         Assert-True (-not $c.AlwaysOnTop) 'AlwaysOnTop'
         Assert-True $c.CompactMode 'CompactMode'
+        Assert-True $c.FlexDisplay 'FlexDisplay'
         Assert-Equal 12.5 $c.RefreshHours 'RefreshHours'
         Assert-Equal 'h265' $c.VideoCodec 'VideoCodec 小写化'
         Assert-Equal 60 $c.WifiVideoBuffer 'WifiVideoBuffer'
@@ -157,6 +159,7 @@ try {
         Assert-True $loaded.Loaded '自动生成配置可解析'
         Assert-Equal 'bin\scrcpy\scrcpy.exe' $loaded.Scrcpy '内置 scrcpy 写相对路径'
         Assert-Equal 'bin\scrcpy\adb.exe' $loaded.Adb '内置 adb 写相对路径'
+        Assert-True (-not $loaded.FlexDisplay) 'flexDisplay 默认关闭'
         Assert-Equal '' $loaded.Tcpip '默认 tcpip 为空'
         Assert-True (-not (Initialize-AppConfigIfMissing -ConfigFile $cfgFile -RootDir $fakeRoot)) '已存在时不覆盖'
     }
@@ -183,6 +186,19 @@ try {
         Assert-True $c.CompactMode 'compactMode 已改 true'
         Assert-Equal 'C:\s.exe' $c.Scrcpy '其他字段保留'
         Assert-Equal 'a.b' (@($c.Pinned) -join ',') 'pinned 保留'
+    }
+
+    Test-Case 'Set-FlexDisplayInConfig 保留其他字段' {
+        $p = Join-Path $tmpRoot 'cfg-flex-display.json'
+        [System.IO.File]::WriteAllText($p, '{"scrcpy":"C:\\s.exe","alwaysOnTop":true,"compactMode":false}', (New-Object System.Text.UTF8Encoding($false)))
+        Set-FlexDisplayInConfig -ConfigFile $p -FlexDisplay $true
+        $c = Get-AppConfig -Path $p
+        Assert-True $c.Loaded 'Loaded'
+        Assert-True $c.FlexDisplay 'flexDisplay 已改 true'
+        Assert-Equal 'C:\s.exe' $c.Scrcpy '保留其他字段'
+        Assert-True $c.AlwaysOnTop '保留 alwaysOnTop'
+        Set-FlexDisplayInConfig -ConfigFile $p -FlexDisplay $false
+        Assert-True (-not (Get-AppConfig -Path $p).FlexDisplay) 'flexDisplay 可关闭'
     }
 
     Test-Case 'Set-PackagePinned 增删与去重' {
@@ -236,6 +252,12 @@ try {
         $compact = @(Build-SingleAppArgs -Serial '192.168.1.100:5555' -Package 'com.ss.android.ugc.aweme' -Title '抖音' -CompactMode $true) -join ' '
         Assert-True ($compact -like '*--video-buffer=40 --audio-buffer=100 --always-on-top --window-width=360 --window-height=640 --start-app=+com.ss.android.ugc.aweme*') '无线精简含视频缓冲'
         Assert-True ($base -notlike '*--video-buffer*') 'USB 单应用不含视频缓冲'
+        $flex = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -Title 'A' -FlexDisplay $true) -join ' '
+        Assert-True ($flex -like '*--new-display* --no-vd-system-decorations*--flex-display*--start-app=+com.a.b*') '虚拟屏参数包含 --flex-display'
+        $flexCompact = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -Title 'A' -FlexDisplay $true -CompactMode $true) -join ' '
+        Assert-True ($flexCompact -like '*--flex-display*--always-on-top*--start-app=+com.a.b*') '精简模式兼容 flex display'
+        Assert-True ($flexCompact -notlike '*--window-width=*') 'flex display 不传 --window-width'
+        Assert-True ($flexCompact -notlike '*--window-height=*') 'flex display 不传 --window-height'
         $h265 = @(Build-SingleAppArgs -Serial '192.168.1.100:5555' -Package 'com.a.b' -Title 'A' -VideoCodec 'h265' -WifiVideoBuffer 0) -join ' '
         Assert-True ($h265 -like '*--video-codec=h265*') '可选编码器 h265'
         Assert-True ($h265 -notlike '*--video-buffer*') 'WifiVideoBuffer=0 不传视频缓冲'

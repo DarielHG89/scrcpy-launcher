@@ -75,6 +75,7 @@ Built purely with native Windows PowerShell 5.1 + WinForms. Portable ZIP comes w
 
 - **Launch App**: Double-click an app row, press `Enter`, or click **Open** on the selected row.
 - **Pin / Unpin**: Right-click any app row → **Pin / Unpin** (persisted to `config.json` immediately).
+- **Flexible virtual display**: Right-click an app row and toggle **Use flexible virtual display** to pass `--flex-display` to future single-app windows, continuously resizing the Android virtual display to match the window. The setting is saved in `config.json`; it also works in compact mode.
 - **Search & Navigate**: Search box auto-focuses on open; press `↓` to jump to the list; `Esc` clears search first, then hides to tray.
 - **Global Hotkey**: `Ctrl+Alt+L` toggles the launcher window from anywhere.
 - **Wireless Setup**: Connect via USB once, then click **Enable Wi-Fi** on the left **Wi-Fi** row to auto-detect LAN IP and enable `tcpip 5555`.
@@ -95,6 +96,7 @@ Generated automatically on first launch (see [config.example.json](config.exampl
 | `pinned` | `[]` | Array of pinned Android package names |
 | `alwaysOnTop` | `true` | Default topmost state for new mirroring windows |
 | `compactMode` | `false` | Start in borderless compact mini-window mode (implies topmost) |
+| `flexDisplay` | `false` | Pass `--flex-display` to new single-app virtual displays (scrcpy 5.1+; configurable from an app row's right-click menu) |
 | `refreshHours` | `24` | Auto-refresh interval for cached app list (hours) |
 | `maxFps` | `60` | Frame rate cap (`15`–`120`; compact fullscreen caps at `30`) |
 | `wifiVideoBuffer` | `40` | Video buffer in ms for wireless streams (`0`–`500`, `0` disables) |

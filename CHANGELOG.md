@@ -2,6 +2,11 @@
 
 格式参考 Keep a Changelog；仓库根目录 `VERSION` 为当前版本号。发布流程：更新 `VERSION` → 在下方新建同名标题 `## [x.y.z] - YYYY-MM-DD` → 提交后打 `vX.Y.Z` tag。`scripts\verify.ps1` 会校验两者一致。
 
+## [未发布]
+
+### 新增
+- 应用列表右键菜单增加可持久化的 `--flex-display` 开关，作用于之后启动的单应用虚拟屏；精简模式下省略 scrcpy 不兼容的 `--window-width/height` 参数。
+
 ## [0.5.4] - 2026-12-24
 
 ### 安全
