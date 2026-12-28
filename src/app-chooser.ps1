@@ -1,4 +1,4 @@
-﻿param([string]$AutoPick = '', [switch]$RefreshCache, [switch]$DryRun, [int]$OverlayWatch = 0, [long]$OverlayTicks = 0, [switch]$StartHidden)
+﻿param([string]$AutoPick = '', [switch]$RefreshCache, [switch]$DryRun, [int]$OverlayWatch = 0, [long]$OverlayTicks = 0, [switch]$StartHidden, [switch]$MaximizeWindow)
 
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
@@ -95,6 +95,11 @@ public static class NativeCue {
         if (hWnd == IntPtr.Zero) return;
         ShowWindow(hWnd, 9);
         SetForegroundWindow(hWnd);
+    }
+
+    public static void MaximizeWindow(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return;
+        ShowWindow(hWnd, 3);
     }
 
     public static bool TrySetDwmColor(IntPtr hWnd, int attr, int colorRef) {
@@ -1185,7 +1190,7 @@ function Start-SingleApp([string]$serial, [string]$pkg, [string]$title) {
         return $false
     }
     if (-not $launched) { return $false }
-    if ($runMode -eq 'GUI' -or $runMode -eq 'OverlayWatch') { Start-OverlayWatcher ([int]$script:overlayPid) }
+    if ($runMode -eq 'GUI' -or $runMode -eq 'OverlayWatch') { Start-OverlayWatcher ([int]$script:overlayPid) -MaximizeWindow:(-not $script:compactMode) }
     return $true
 }
 
@@ -1341,7 +1346,7 @@ function Stop-OverlayResident {
     if ($script:overlayCtx) { try { $script:overlayCtx.ExitThread() } catch {} }
 }
 
-function Start-OverlayWatch([int]$targetPid, [int64]$startTicks = 0) {
+function Start-OverlayWatch([int]$targetPid, [int64]$startTicks = 0, [bool]$maximizeWindow = $false) {
     if ($targetPid -le 0) { return }
     Write-AppLog -Component 'overlay' -Message ("启动悬浮顶栏: targetPid=" + $targetPid)
     Initialize-OverlayTypes
@@ -1372,6 +1377,7 @@ function Start-OverlayWatch([int]$targetPid, [int64]$startTicks = 0) {
     $script:overlayChromeHwnd = [IntPtr]::Zero
     $script:overlayPrevStyle = [uint32]0
     $script:overlayCompactStyled = $false
+    $script:overlayMaximizePending = ($maximizeWindow -and -not [bool]$script:compactMode)
     $script:overlayOrigRect = $null
     $script:overlaySizeIndex = 0
     $script:overlayCompact = [bool]$script:compactMode
@@ -1878,6 +1884,10 @@ function Start-OverlayWatch([int]$targetPid, [int64]$startTicks = 0) {
             }
             $script:overlayCompactStyled = $true
         }
+        if ($script:overlayMaximizePending) {
+            $script:overlayMaximizePending = $false
+            [NativeCue]::MaximizeWindow($h)
+        }
         if ([NativeCue]::IsWindowMinimized($h) -or -not [NativeCue]::IsWindowShown($h)) {
             if ($script:overlayShown) { $script:overlayForm.Hide(); $script:overlayShown = $false }
             if ($script:overlayResizeShown -and $script:overlayResizeForm) { $script:overlayResizeForm.Hide(); $script:overlayResizeShown = $false }
@@ -2078,7 +2088,7 @@ function Start-OverlayWatch([int]$targetPid, [int64]$startTicks = 0) {
     $script:overlayCtx = $null
 }
 
-function Start-OverlayWatcher([int]$procId) {
+function Start-OverlayWatcher([int]$procId, [switch]$MaximizeWindow) {
     if ($procId -le 0) { return }
     try {
         $ticks = [int64]0
@@ -2091,6 +2101,7 @@ function Start-OverlayWatcher([int]$procId) {
             return
         }
         $psArgs = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"' + $PSCommandPath + '"'), '-OverlayWatch', [string]$procId, '-OverlayTicks', [string]$ticks)
+        if ($MaximizeWindow) { $psArgs += '-MaximizeWindow' }
         $p = Start-Process -FilePath $script:psExePath -ArgumentList $psArgs -WindowStyle Hidden -PassThru
         if ($p) {
             Write-AppLog -Component 'overlay' -Message ("已派生悬浮顶栏控制器: pid={0} targetPid={1}" -f $p.Id, $procId)
@@ -2115,7 +2126,7 @@ if ($OverlayWatch -gt 0) {
         Write-AppLog -Level WARN -Component 'overlay' -Message ("OverlayWatch 目标无效: pid=" + $OverlayWatch)
         exit 0
     }
-    Start-OverlayWatch $OverlayWatch $OverlayTicks
+    Start-OverlayWatch $OverlayWatch $OverlayTicks ([bool]$MaximizeWindow)
     exit 0
 }
 

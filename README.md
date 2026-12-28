@@ -73,7 +73,7 @@ Built purely with native Windows PowerShell 5.1 + WinForms. Portable ZIP comes w
 
 ## Shortcuts & Usage
 
-- **Launch App**: Double-click an app row, press `Enter`, or click **Open** on the selected row.
+- **Launch App**: Double-click an app row, press `Enter`, or click **Open** on the selected row. Single-app windows launched from the chooser start maximized unless compact mode is enabled.
 - **Pin / Unpin**: Right-click any app row → **Pin / Unpin** (persisted to `config.json` immediately).
 - **Streaming settings**: Click the gear in the device panel to configure global options for new single-app and full-screen sessions: audio output, always-on-top, flexible virtual display, maximum FPS, video bit rate, aspect-ratio lock, screen-off, and stay-awake. Existing windows are not restarted. In compact mode, flexible display omits fixed window dimensions that scrcpy does not support with `--flex-display`.
 - **Search & Navigate**: Search box auto-focuses on open; press `↓` to jump to the list; `Esc` clears search first, then hides to tray.
