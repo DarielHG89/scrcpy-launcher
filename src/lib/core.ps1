@@ -113,6 +113,8 @@ function Get-DefaultAppConfig {
         CompactMode             = $false
         FlexDisplay             = $false
         AudioEnabled            = $true
+        MouseMode               = 'default'
+        KeyboardMode            = 'default'
         RefreshHours            = [double]24
         MaxFps                  = 60
         VideoBitRate            = ''
@@ -157,6 +159,14 @@ function ConvertTo-AppConfig {
     if ($null -ne $Object.compactMode) { $conf.CompactMode = [bool]$Object.compactMode }
     if ($null -ne $Object.flexDisplay) { $conf.FlexDisplay = [bool]$Object.flexDisplay }
     if ($null -ne $Object.audioEnabled) { $conf.AudioEnabled = [bool]$Object.audioEnabled }
+    if ($null -ne $Object.mouseMode) {
+        $mouseMode = ([string]$Object.mouseMode).Trim().ToLower()
+        if ($mouseMode -in @('default', 'uhid', 'aoa', 'disabled')) { $conf.MouseMode = $mouseMode }
+    }
+    if ($null -ne $Object.keyboardMode) {
+        $keyboardMode = ([string]$Object.keyboardMode).Trim().ToLower()
+        if ($keyboardMode -in @('default', 'uhid', 'aoa', 'disabled')) { $conf.KeyboardMode = $keyboardMode }
+    }
     if ($null -ne $Object.refreshHours) {
         try {
             $rh = [double]$Object.refreshHours
@@ -346,6 +356,8 @@ function Initialize-AppConfigIfMissing {
             compactMode      = $false
             flexDisplay      = $false
             audioEnabled     = $true
+            mouseMode        = 'default'
+            keyboardMode     = 'default'
             refreshHours     = 24
             maxFps           = 60
             videoBitRate     = ''
@@ -390,6 +402,8 @@ function Set-GlobalStreamOptionsInConfig {
         [bool]$AlwaysOnTop,
         [bool]$FlexDisplay,
         [bool]$AudioEnabled,
+        [string]$MouseMode = 'default',
+        [string]$KeyboardMode = 'default',
         [int]$MaxFps,
         [string]$VideoBitRate = '',
         [bool]$NoWindowAspectRatioLock,
@@ -397,6 +411,10 @@ function Set-GlobalStreamOptionsInConfig {
         [bool]$StayAwake
     )
     if ($MaxFps -lt 15 -or $MaxFps -gt 120) { throw "maxFps 超出范围（15-120）: $MaxFps" }
+    $cleanMouseMode = ([string]$MouseMode).Trim().ToLower()
+    if ($cleanMouseMode -notin @('default', 'uhid', 'aoa', 'disabled')) { throw "鼠标模式不合法: [$MouseMode]" }
+    $cleanKeyboardMode = ([string]$KeyboardMode).Trim().ToLower()
+    if ($cleanKeyboardMode -notin @('default', 'uhid', 'aoa', 'disabled')) { throw "键盘模式不合法: [$KeyboardMode]" }
     $cleanBitRate = ([string]$VideoBitRate).Trim()
     if ($cleanBitRate -and -not (Test-ValidVideoBitRate -Value $cleanBitRate)) {
         throw "videoBitRate 格式不合法（示例：8M、2000K 或 8000000）: [$VideoBitRate]"
@@ -408,6 +426,8 @@ function Set-GlobalStreamOptionsInConfig {
         $obj | Add-Member -NotePropertyName alwaysOnTop -NotePropertyValue ([bool]$AlwaysOnTop) -Force
         $obj | Add-Member -NotePropertyName flexDisplay -NotePropertyValue ([bool]$FlexDisplay) -Force
         $obj | Add-Member -NotePropertyName audioEnabled -NotePropertyValue ([bool]$AudioEnabled) -Force
+        $obj | Add-Member -NotePropertyName mouseMode -NotePropertyValue $cleanMouseMode -Force
+        $obj | Add-Member -NotePropertyName keyboardMode -NotePropertyValue $cleanKeyboardMode -Force
         $obj | Add-Member -NotePropertyName maxFps -NotePropertyValue ([int]$MaxFps) -Force
         $obj | Add-Member -NotePropertyName videoBitRate -NotePropertyValue $cleanBitRate -Force
         $obj | Add-Member -NotePropertyName noWindowAspectRatioLock -NotePropertyValue ([bool]$NoWindowAspectRatioLock) -Force
@@ -646,6 +666,12 @@ function Get-UiTextTable {
             'settings.always_top'   = '新窗口始终置顶 (--always-on-top)'
             'settings.flex_display' = '单应用窗口随窗口尺寸调整虚拟屏 (--flex-display)'
             'settings.audio'        = '启用音频输出（其他并行会话仍自动静音）'
+            'settings.mouse_mode'   = '鼠标输入模式 (--mouse)'
+            'settings.keyboard_mode' = '键盘输入模式 (--keyboard)'
+            'settings.mode_default' = '默认'
+            'settings.mode_uhid'    = 'UHID'
+            'settings.mode_aoa'     = 'AOA (USB)'
+            'settings.mode_disabled' = '禁用'
             'settings.aspect_lock'  = '允许窗口自由调整宽高比 (--no-window-aspect-ratio-lock)'
             'settings.max_fps'      = '最大帧率（15-120）'
             'settings.bit_rate'     = '视频码率（可留空使用默认值，例如 8M）'
@@ -800,6 +826,12 @@ function Get-UiTextTable {
             'settings.always_top'   = 'Keep new windows always on top (--always-on-top)'
             'settings.flex_display' = 'Resize single-app virtual display with its window (--flex-display)'
             'settings.audio'        = 'Enable audio output (additional concurrent sessions remain muted automatically)'
+            'settings.mouse_mode'   = 'Mouse input mode (--mouse)'
+            'settings.keyboard_mode' = 'Keyboard input mode (--keyboard)'
+            'settings.mode_default' = 'Default'
+            'settings.mode_uhid'    = 'UHID'
+            'settings.mode_aoa'     = 'AOA (USB)'
+            'settings.mode_disabled' = 'Disabled'
             'settings.aspect_lock'  = 'Allow free window aspect-ratio resizing (--no-window-aspect-ratio-lock)'
             'settings.max_fps'      = 'Maximum frame rate (15-120)'
             'settings.bit_rate'     = 'Video bit rate (optional; e.g. 8M; blank uses defaults)'
@@ -1100,6 +1132,8 @@ function Build-SingleAppArgs {
         [string]$VideoCodec = '',
         [int]$WifiVideoBuffer = 40,
         [bool]$FlexDisplay = $false,
+        [ValidateSet('default', 'uhid', 'aoa', 'disabled')][string]$MouseMode = 'default',
+        [ValidateSet('default', 'uhid', 'aoa', 'disabled')][string]$KeyboardMode = 'default',
         [bool]$NoWindowAspectRatioLock = $false,
         [bool]$TurnScreenOff = $false,
         [bool]$StayAwake = $false,
@@ -1128,6 +1162,8 @@ function Build-SingleAppArgs {
         $a += ('--video-buffer=' + $WifiVideoBuffer)
     }
     if ($FlexDisplay) { $a += '--flex-display' }
+    if ($MouseMode -ne 'default') { $a += ('--mouse=' + $MouseMode) }
+    if ($KeyboardMode -ne 'default') { $a += ('--keyboard=' + $KeyboardMode) }
     if ($NoAudio) {
         $a += '--no-audio'
     } else {
@@ -1164,6 +1200,8 @@ function Build-FullScreenArgs {
         [bool]$NoWindowAspectRatioLock = $false,
         [bool]$TurnScreenOff = $false,
         [bool]$StayAwake = $false,
+        [ValidateSet('default', 'uhid', 'aoa', 'disabled')][string]$MouseMode = 'default',
+        [ValidateSet('default', 'uhid', 'aoa', 'disabled')][string]$KeyboardMode = 'default',
         [string]$WindowTitle = ''
     )
     if ($VideoBitRate -and -not (Test-ValidVideoBitRate -Value $VideoBitRate)) {
@@ -1179,6 +1217,8 @@ function Build-FullScreenArgs {
     $wifiBufArgs = @()
     if ($WifiVideoBuffer -gt 0) { $wifiBufArgs = @('--video-buffer=' + $WifiVideoBuffer) }
     $screenArgs = @()
+    if ($MouseMode -ne 'default') { $screenArgs += ('--mouse=' + $MouseMode) }
+    if ($KeyboardMode -ne 'default') { $screenArgs += ('--keyboard=' + $KeyboardMode) }
     if ($ScreenOffTimeout -gt 0) { $screenArgs += ('--screen-off-timeout=' + $ScreenOffTimeout) }
     if ($NoWindowAspectRatioLock) { $screenArgs += '--no-window-aspect-ratio-lock' }
     if ($TurnScreenOff) { $screenArgs += '--turn-screen-off' }

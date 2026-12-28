@@ -237,6 +237,8 @@ public static class PortableLauncher {
         compactMode      = $false
         flexDisplay      = $false
         audioEnabled     = $true
+        mouseMode        = 'default'
+        keyboardMode     = 'default'
         refreshHours     = 24
         maxFps           = 60
         videoBitRate     = ''

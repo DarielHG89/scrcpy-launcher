@@ -653,6 +653,8 @@ $script:alwaysOnTop = [bool]$appCfg.AlwaysOnTop
 $script:compactMode = [bool]$appCfg.CompactMode
 $script:flexDisplay = [bool]$appCfg.FlexDisplay
 $script:audioEnabled = [bool]$appCfg.AudioEnabled
+$script:mouseMode = [string]$appCfg.MouseMode
+$script:keyboardMode = [string]$appCfg.KeyboardMode
 $script:refreshHours = [double]$appCfg.RefreshHours
 $script:maxFps = [int]$appCfg.MaxFps
 $script:videoBitRate = [string]$appCfg.VideoBitRate
@@ -756,6 +758,8 @@ function Sync-WindowOptionsFromConfig {
             $script:compactMode = [bool]$cfg.CompactMode
             $script:flexDisplay = [bool]$cfg.FlexDisplay
             $script:audioEnabled = [bool]$cfg.AudioEnabled
+            $script:mouseMode = [string]$cfg.MouseMode
+            $script:keyboardMode = [string]$cfg.KeyboardMode
             $script:tcpip = [string]$cfg.Tcpip
             $script:maxFps = [int]$cfg.MaxFps
             $script:videoBitRate = [string]$cfg.VideoBitRate
@@ -1150,7 +1154,7 @@ function Start-SingleApp([string]$serial, [string]$pkg, [string]$title) {
             $noAudio = Test-ShouldMuteNewSession -ExistingSessions $existing -TargetKind 'single' -TargetPackage $pkg
             try {
                 $noAudio = (-not $script:audioEnabled) -or $noAudio
-                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
+                $argList = @(Build-SingleAppArgs -Serial $serial -Package $pkg -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -MouseMode $script:mouseMode -KeyboardMode $script:keyboardMode -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
             } catch {
                 Write-AppLog -Level ERROR -Component 'launch' -Message ("构建单应用参数失败: " + $_.Exception.Message + " pkg=" + $pkg + " serial=" + $serial)
                 return $false
@@ -1232,9 +1236,9 @@ function Start-FullScreen([string]$mode) {
             $noAudio = (-not $script:audioEnabled) -or $noAudio
             try {
                 if ($buildMode -eq 'usb') {
-                    $argList = @(Build-FullScreenArgs -Mode 'usb' -Serial $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -WindowTitle $windowTitle)
+                    $argList = @(Build-FullScreenArgs -Mode 'usb' -Serial $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -MouseMode $script:mouseMode -KeyboardMode $script:keyboardMode -WindowTitle $windowTitle)
                 } else {
-                    $argList = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -WindowTitle $windowTitle)
+                    $argList = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip $launchSerial -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$noAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -ScreenOffTimeout $script:screenOffTimeout -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -MouseMode $script:mouseMode -KeyboardMode $script:keyboardMode -WindowTitle $windowTitle)
                 }
             } catch {
                 Write-AppLog -Level ERROR -Component 'launch' -Message ("构建整屏参数失败(" + $buildMode + "): " + $_.Exception.Message + " serial=" + $launchSerial)
@@ -2156,7 +2160,7 @@ if ($AutoPick) {
         $dryNoAudio = Test-ShouldMuteNewSession -ExistingSessions $dryExisting -TargetKind 'single' -TargetPackage $AutoPick
         try {
             $dryNoAudio = (-not $script:audioEnabled) -or $dryNoAudio
-            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
+            $argList = @(Build-SingleAppArgs -Serial $serialVal -Package $AutoPick -Title $title -AlwaysOnTop $script:alwaysOnTop -CompactMode $script:compactMode -NoAudio:$dryNoAudio -MaxFps $script:maxFps -VideoBitRate $script:videoBitRate -VideoCodec $script:videoCodec -WifiVideoBuffer $script:wifiVideoBuffer -FlexDisplay $script:flexDisplay -MouseMode $script:mouseMode -KeyboardMode $script:keyboardMode -NoWindowAspectRatioLock $script:noWindowAspectRatioLock -TurnScreenOff $script:turnScreenOff -StayAwake $script:stayAwake -ScreenOffTimeout $script:screenOffTimeout)
         } catch {
             Write-AppLog -Level ERROR -Component 'dryrun' -Message ("AutoPick dry-run 参数无效: " + $_.Exception.Message + " pkg=" + $AutoPick)
             Write-Output ('INVALID_ARGS ' + $_.Exception.Message)
@@ -3210,7 +3214,7 @@ function Show-SettingsDialog {
     Sync-WindowOptionsFromConfig
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = T 'settings.title'
-    $dlg.ClientSize = New-Object System.Drawing.Size(540, 486)
+    $dlg.ClientSize = New-Object System.Drawing.Size(540, 566)
     $dlg.StartPosition = 'CenterParent'
     $dlg.FormBorderStyle = 'FixedDialog'
     $dlg.MaximizeBox = $false
@@ -3275,15 +3279,45 @@ function Show-SettingsDialog {
     $bitRateInput.Size = New-Object System.Drawing.Size(96, 24)
     $dlg.Controls.Add($bitRateInput)
 
+    $inputModes = @('default', 'uhid', 'aoa', 'disabled')
+    $modeLabels = @((T 'settings.mode_default'), (T 'settings.mode_uhid'), (T 'settings.mode_aoa'), (T 'settings.mode_disabled'))
+    $mouseModeLabel = New-Object System.Windows.Forms.Label
+    $mouseModeLabel.Text = T 'settings.mouse_mode'
+    $mouseModeLabel.Location = New-Object System.Drawing.Point(24, 326)
+    $mouseModeLabel.Size = New-Object System.Drawing.Size(340, 28)
+    $mouseModeLabel.TextAlign = 'MiddleLeft'
+    $dlg.Controls.Add($mouseModeLabel)
+    $mouseModeInput = New-Object System.Windows.Forms.ComboBox
+    $mouseModeInput.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+    [void]$mouseModeInput.Items.AddRange([object[]]$modeLabels)
+    $mouseModeInput.SelectedIndex = [Math]::Max(0, [Array]::IndexOf($inputModes, $script:mouseMode))
+    $mouseModeInput.Location = New-Object System.Drawing.Point(380, 326)
+    $mouseModeInput.Size = New-Object System.Drawing.Size(136, 26)
+    $dlg.Controls.Add($mouseModeInput)
+
+    $keyboardModeLabel = New-Object System.Windows.Forms.Label
+    $keyboardModeLabel.Text = T 'settings.keyboard_mode'
+    $keyboardModeLabel.Location = New-Object System.Drawing.Point(24, 366)
+    $keyboardModeLabel.Size = New-Object System.Drawing.Size(340, 28)
+    $keyboardModeLabel.TextAlign = 'MiddleLeft'
+    $dlg.Controls.Add($keyboardModeLabel)
+    $keyboardModeInput = New-Object System.Windows.Forms.ComboBox
+    $keyboardModeInput.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+    [void]$keyboardModeInput.Items.AddRange([object[]]$modeLabels)
+    $keyboardModeInput.SelectedIndex = [Math]::Max(0, [Array]::IndexOf($inputModes, $script:keyboardMode))
+    $keyboardModeInput.Location = New-Object System.Drawing.Point(380, 366)
+    $keyboardModeInput.Size = New-Object System.Drawing.Size(136, 26)
+    $dlg.Controls.Add($keyboardModeInput)
+
     $saveButton = New-Object System.Windows.Forms.Button
     $saveButton.Text = T 'settings.save'
     $saveButton.Size = New-Object System.Drawing.Size(100, 34)
-    $saveButton.Location = New-Object System.Drawing.Point(312, 430)
+    $saveButton.Location = New-Object System.Drawing.Point(312, 510)
     $saveButton.DialogResult = [System.Windows.Forms.DialogResult]::None
     $cancelButton = New-Object System.Windows.Forms.Button
     $cancelButton.Text = T 'settings.cancel'
     $cancelButton.Size = New-Object System.Drawing.Size(100, 34)
-    $cancelButton.Location = New-Object System.Drawing.Point(420, 430)
+    $cancelButton.Location = New-Object System.Drawing.Point(420, 510)
     $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
     $dlg.AcceptButton = $saveButton
     $dlg.CancelButton = $cancelButton
@@ -3297,6 +3331,9 @@ function Show-SettingsDialog {
         StayAwake = $checks[5]
         MaxFps = $fpsInput
         VideoBitRate = $bitRateInput
+        MouseMode = $mouseModeInput
+        KeyboardMode = $keyboardModeInput
+        InputModes = $inputModes
     }
     $saveButton.Add_Click({
         param($sender, $e)
@@ -3312,6 +3349,8 @@ function Show-SettingsDialog {
                 -AlwaysOnTop ([bool]$state.AlwaysOnTop.Checked) `
                 -FlexDisplay ([bool]$state.FlexDisplay.Checked) `
                 -AudioEnabled ([bool]$state.AudioEnabled.Checked) `
+                -MouseMode ([string]$state.InputModes[[int]$state.MouseMode.SelectedIndex]) `
+                -KeyboardMode ([string]$state.InputModes[[int]$state.KeyboardMode.SelectedIndex]) `
                 -MaxFps ([int]$state.MaxFps.Value) `
                 -VideoBitRate $rate `
                 -NoWindowAspectRatioLock ([bool]$state.NoWindowAspectRatioLock.Checked) `
@@ -3320,12 +3359,14 @@ function Show-SettingsDialog {
             $script:alwaysOnTop = [bool]$state.AlwaysOnTop.Checked
             $script:flexDisplay = [bool]$state.FlexDisplay.Checked
             $script:audioEnabled = [bool]$state.AudioEnabled.Checked
+            $script:mouseMode = [string]$state.InputModes[[int]$state.MouseMode.SelectedIndex]
+            $script:keyboardMode = [string]$state.InputModes[[int]$state.KeyboardMode.SelectedIndex]
             $script:maxFps = [int]$state.MaxFps.Value
             $script:videoBitRate = $rate
             $script:noWindowAspectRatioLock = [bool]$state.NoWindowAspectRatioLock.Checked
             $script:turnScreenOff = [bool]$state.TurnScreenOff.Checked
             $script:stayAwake = [bool]$state.StayAwake.Checked
-            Write-AppLog -Component 'config' -Message ("Ajustes de scrcpy guardados: top={0} flex={1} audio={2} fps={3} bitrate={4} freeAspect={5} screenOff={6} stayAwake={7}" -f $script:alwaysOnTop, $script:flexDisplay, $script:audioEnabled, $script:maxFps, $script:videoBitRate, $script:noWindowAspectRatioLock, $script:turnScreenOff, $script:stayAwake)
+            Write-AppLog -Component 'config' -Message ("Ajustes de scrcpy guardados: top={0} flex={1} audio={2} mouse={3} keyboard={4} fps={5} bitrate={6} freeAspect={7} screenOff={8} stayAwake={9}" -f $script:alwaysOnTop, $script:flexDisplay, $script:audioEnabled, $script:mouseMode, $script:keyboardMode, $script:maxFps, $script:videoBitRate, $script:noWindowAspectRatioLock, $script:turnScreenOff, $script:stayAwake)
             $state.Dialog.DialogResult = [System.Windows.Forms.DialogResult]::OK
             $state.Dialog.Close()
         } catch {

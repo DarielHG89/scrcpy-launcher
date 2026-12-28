@@ -7,6 +7,7 @@
 ### 新增
 - 主界面增加全局投屏设置，可配置 `--flex-display`、音频开关、`--max-fps`、`--video-bit-rate`、`--no-window-aspect-ratio-lock`、`--turn-screen-off`、`--stay-awake` 与新窗口置顶；仅影响之后启动的窗口，精简模式会避开与 flex display 冲突的固定窗口尺寸。
 - 从选择器启动的单应用投屏窗口默认最大化；精简模式继续使用紧凑窗口大小。
+- 投屏设置新增鼠标与键盘输入模式，可选默认、UHID、AOA 或禁用。
 
 ## [0.5.4] - 2026-12-24
 

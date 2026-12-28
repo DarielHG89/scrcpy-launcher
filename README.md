@@ -75,7 +75,7 @@ Built purely with native Windows PowerShell 5.1 + WinForms. Portable ZIP comes w
 
 - **Launch App**: Double-click an app row, press `Enter`, or click **Open** on the selected row. Single-app windows launched from the chooser start maximized unless compact mode is enabled.
 - **Pin / Unpin**: Right-click any app row → **Pin / Unpin** (persisted to `config.json` immediately).
-- **Streaming settings**: Click the gear in the device panel to configure global options for new single-app and full-screen sessions: audio output, always-on-top, flexible virtual display, maximum FPS, video bit rate, aspect-ratio lock, screen-off, and stay-awake. Existing windows are not restarted. In compact mode, flexible display omits fixed window dimensions that scrcpy does not support with `--flex-display`.
+- **Streaming settings**: Click the gear in the device panel to configure global options for new single-app and full-screen sessions: audio output, mouse and keyboard input modes (default, UHID, AOA, or disabled), always-on-top, flexible virtual display, maximum FPS, video bit rate, aspect-ratio lock, screen-off, and stay-awake. Existing windows are not restarted. In compact mode, flexible display omits fixed window dimensions that scrcpy does not support with `--flex-display`.
 - **Search & Navigate**: Search box auto-focuses on open; press `↓` to jump to the list; `Esc` clears search first, then hides to tray.
 - **Global Hotkey**: `Ctrl+Alt+L` toggles the launcher window from anywhere.
 - **Wireless Setup**: Connect via USB once, then click **Enable Wi-Fi** on the left **Wi-Fi** row to auto-detect LAN IP and enable `tcpip 5555`.
@@ -98,6 +98,8 @@ Generated automatically on first launch (see [config.example.json](config.exampl
 | `compactMode` | `false` | Start in borderless compact mini-window mode (implies topmost) |
 | `flexDisplay` | `false` | Pass `--flex-display` to new single-app virtual displays (scrcpy 5.1+; configure from the main window's gear) |
 | `audioEnabled` | `true` | Enable audio output; if enabled, additional concurrent sessions are still automatically muted |
+| `mouseMode` | `"default"` | scrcpy mouse mode: `"default"` (omit the option), `"uhid"`, `"aoa"` (USB only), or `"disabled"` |
+| `keyboardMode` | `"default"` | scrcpy keyboard mode: `"default"` (omit the option), `"uhid"`, `"aoa"` (USB only), or `"disabled"` |
 | `refreshHours` | `24` | Auto-refresh interval for cached app list (hours) |
 | `maxFps` | `60` | Frame rate cap (`15`–`120`; configurable in streaming settings) |
 | `videoBitRate` | `""` | Optional scrcpy bit-rate value (e.g. `8M`, `2000K`, or `8000000`); blank keeps existing per-mode defaults |

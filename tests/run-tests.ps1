@@ -59,6 +59,8 @@ try {
         Assert-True (-not $c.CompactMode) 'CompactMode'
         Assert-True (-not $c.FlexDisplay) 'FlexDisplay 默认关闭'
         Assert-True $c.AudioEnabled 'AudioEnabled 默认开启'
+        Assert-Equal 'default' $c.MouseMode 'MouseMode 默认'
+        Assert-Equal 'default' $c.KeyboardMode 'KeyboardMode 默认'
         Assert-Equal 24 $c.RefreshHours 'RefreshHours'
         Assert-Equal 60 $c.MaxFps 'MaxFps 默认 60'
         Assert-Equal '' $c.VideoBitRate 'VideoBitRate 默认自动'
@@ -70,7 +72,7 @@ try {
     }
 
     Test-Case '自定义配置解析 + 过滤空 pinned' {
-        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"flexDisplay":true,"audioEnabled":false,"refreshHours":12.5,"maxFps":75,"videoBitRate":"8M","videoCodec":"H265","wifiVideoBuffer":60,"noWindowAspectRatioLock":true,"turnScreenOff":true,"stayAwake":true}'
+        $raw = '{"scrcpy":"C:\\x\\scrcpy.exe","adb":"D:\\adb.exe","tcpip":"10.0.0.5:5555","pinned":["a.b","","c.d"],"alwaysOnTop":false,"compactMode":true,"flexDisplay":true,"audioEnabled":false,"mouseMode":"UHID","keyboardMode":"AOA","refreshHours":12.5,"maxFps":75,"videoBitRate":"8M","videoCodec":"H265","wifiVideoBuffer":60,"noWindowAspectRatioLock":true,"turnScreenOff":true,"stayAwake":true}'
         $c = ConvertTo-AppConfig -Object ($raw | ConvertFrom-Json)
         Assert-True $c.Loaded 'Loaded'
         Assert-Equal 'C:\x\scrcpy.exe' $c.Scrcpy 'Scrcpy'
@@ -81,6 +83,8 @@ try {
         Assert-True $c.CompactMode 'CompactMode'
         Assert-True $c.FlexDisplay 'FlexDisplay'
         Assert-True (-not $c.AudioEnabled) 'AudioEnabled'
+        Assert-Equal 'uhid' $c.MouseMode 'MouseMode 规范化'
+        Assert-Equal 'aoa' $c.KeyboardMode 'KeyboardMode 规范化'
         Assert-Equal 12.5 $c.RefreshHours 'RefreshHours'
         Assert-Equal 75 $c.MaxFps 'MaxFps'
         Assert-Equal '8M' $c.VideoBitRate 'VideoBitRate'
@@ -89,6 +93,12 @@ try {
         Assert-True $c.NoWindowAspectRatioLock 'NoWindowAspectRatioLock'
         Assert-True $c.TurnScreenOff 'TurnScreenOff'
         Assert-True $c.StayAwake 'StayAwake'
+    }
+
+    Test-Case '鼠标与键盘模式非法值回退默认' {
+        $c = ConvertTo-AppConfig -Object ('{"mouseMode":"invalid","keyboardMode":"--uhid"}' | ConvertFrom-Json)
+        Assert-Equal 'default' $c.MouseMode '非法鼠标模式回退默认'
+        Assert-Equal 'default' $c.KeyboardMode '非法键盘模式回退默认'
     }
 
     Test-Case 'videoCodec 与 wifiVideoBuffer 非法值回退默认' {
@@ -182,6 +192,8 @@ try {
         Assert-Equal 'bin\scrcpy\adb.exe' $loaded.Adb '内置 adb 写相对路径'
         Assert-True (-not $loaded.FlexDisplay) 'flexDisplay 默认关闭'
         Assert-True $loaded.AudioEnabled 'audioEnabled 默认开启'
+        Assert-Equal 'default' $loaded.MouseMode 'mouseMode 默认'
+        Assert-Equal 'default' $loaded.KeyboardMode 'keyboardMode 默认'
         Assert-Equal '' $loaded.VideoBitRate 'videoBitRate 默认自动'
         Assert-Equal '' $loaded.Tcpip '默认 tcpip 为空'
         Assert-True (-not (Initialize-AppConfigIfMissing -ConfigFile $cfgFile -RootDir $fakeRoot)) '已存在时不覆盖'
@@ -214,22 +226,26 @@ try {
     Test-Case 'Set-GlobalStreamOptionsInConfig 保存并更新参数' {
         $p = Join-Path $tmpRoot 'cfg-stream-options.json'
         [System.IO.File]::WriteAllText($p, '{"scrcpy":"C:\\s.exe","alwaysOnTop":true,"compactMode":false}', (New-Object System.Text.UTF8Encoding($false)))
-        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $false -FlexDisplay $true -AudioEnabled $false -MaxFps 90 -VideoBitRate '8M' -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true
+        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $false -FlexDisplay $true -AudioEnabled $false -MouseMode 'uhid' -KeyboardMode 'aoa' -MaxFps 90 -VideoBitRate '8M' -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true
         $c = Get-AppConfig -Path $p
         Assert-True $c.Loaded 'Loaded'
         Assert-True $c.FlexDisplay 'flexDisplay 已改 true'
         Assert-Equal 'C:\s.exe' $c.Scrcpy '保留其他字段'
         Assert-True (-not $c.AlwaysOnTop) 'alwaysOnTop 已更新'
         Assert-True (-not $c.AudioEnabled) 'audioEnabled 已更新'
+        Assert-Equal 'uhid' $c.MouseMode 'mouseMode 已更新'
+        Assert-Equal 'aoa' $c.KeyboardMode 'keyboardMode 已更新'
         Assert-Equal 90 $c.MaxFps 'maxFps 已更新'
         Assert-Equal '8M' $c.VideoBitRate 'videoBitRate 已更新'
         Assert-True $c.NoWindowAspectRatioLock 'noWindowAspectRatioLock 已更新'
         Assert-True $c.TurnScreenOff 'turnScreenOff 已更新'
         Assert-True $c.StayAwake 'stayAwake 已更新'
-        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 60 -VideoBitRate '' -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false
+        Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MouseMode 'default' -KeyboardMode 'default' -MaxFps 60 -VideoBitRate '' -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false
         Assert-True (-not (Get-AppConfig -Path $p).FlexDisplay) 'flexDisplay 可关闭'
         Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 121 -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝超范围 maxFps'
         Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MaxFps 60 -VideoBitRate '8M --no-audio' -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝非法 bitrate'
+        Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -MouseMode 'bad-mode' -MaxFps 60 -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝非法鼠标模式'
+        Assert-Throws { Set-GlobalStreamOptionsInConfig -ConfigFile $p -AlwaysOnTop $true -FlexDisplay $false -AudioEnabled $true -KeyboardMode '--keyboard=uhid' -MaxFps 60 -NoWindowAspectRatioLock $false -TurnScreenOff $false -StayAwake $false } '拒绝非法键盘模式'
     }
 
     Test-Case 'Set-PackagePinned 增删与去重' {
@@ -292,6 +308,11 @@ try {
         $advanced = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -Title 'A' -FlexDisplay $true -MaxFps 75 -VideoBitRate '8M' -NoAudio -NoWindowAspectRatioLock $true -TurnScreenOff $true -StayAwake $true) -join ' '
         Assert-True ($advanced -like '*--max-fps=75*--video-bit-rate=8M*--flex-display*--no-audio*--no-window-aspect-ratio-lock*--turn-screen-off*--stay-awake*') '应用窗口包含全局参数'
         Assert-True ($advanced -notlike '*--audio-buffer*') '禁用音频时不传 audio-buffer'
+        $hid = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -MouseMode 'uhid' -KeyboardMode 'uhid') -join ' '
+        Assert-True ($hid -like '*--mouse=uhid*--keyboard=uhid*') '应用窗口支持 UHID 鼠标与键盘'
+        $inputModes = @(Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -MouseMode 'aoa' -KeyboardMode 'disabled') -join ' '
+        Assert-True ($inputModes -like '*--mouse=aoa*--keyboard=disabled*') '应用窗口支持 AOA 与禁用模式'
+        Assert-Throws { Build-SingleAppArgs -Serial 'ABC123' -Package 'com.a.b' -MouseMode 'bad-mode' } '构造器拒绝非法鼠标模式'
         Assert-Throws { Build-SingleAppArgs -Serial 'ABC' -Package 'com.a.b' -VideoBitRate '8M;evil' } '构造器拒绝非法 bitrate'
         $h265 = @(Build-SingleAppArgs -Serial '192.168.1.100:5555' -Package 'com.a.b' -Title 'A' -VideoCodec 'h265' -WifiVideoBuffer 0) -join ' '
         Assert-True ($h265 -like '*--video-codec=h265*') '可选编码器 h265'
@@ -348,6 +369,10 @@ try {
         Assert-True ($args -notlike '*--audio-buffer*') '整屏禁用音频不传 audio-buffer'
         $wifi = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip '192.168.1.100:5555' -VideoBitRate '6M') -join ' '
         Assert-True ($wifi -like '*--video-bit-rate=6M*') '无线整屏使用自定义码率'
+        $hid = @(Build-FullScreenArgs -Mode 'usb' -Serial 'ABC123' -MouseMode 'uhid' -KeyboardMode 'uhid') -join ' '
+        Assert-True ($hid -like '*--mouse=uhid*--keyboard=uhid*') '整屏支持 UHID 鼠标与键盘'
+        $inputModes = @(Build-FullScreenArgs -Mode 'wifi' -Tcpip '192.168.1.100:5555' -MouseMode 'disabled' -KeyboardMode 'aoa') -join ' '
+        Assert-True ($inputModes -like '*--mouse=disabled*--keyboard=aoa*') '整屏支持禁用与 AOA 模式'
     }
 
     Test-Case 'Build-FullScreenArgs Wi-Fi 普通/精简' {
